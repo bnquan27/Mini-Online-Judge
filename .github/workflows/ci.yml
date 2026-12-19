@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  docker:
+    name: Docker / ${{ matrix.suite }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [live, demo]
+    env:
+      APP_PORT: 3010
+      ORIGIN: http://localhost:3010
+      LOCAL_DEMO: ${{ matrix.suite == 'demo' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Build and run API and worker tests
+        if: matrix.suite == 'live'
+        run: |
+          npm run build
+          npm test
+      - run: npx playwright install --with-deps chromium --only-shell
+      - run: npm run prepare-images
+      - name: Build and start PostgreSQL, app and worker
+        run: docker compose up --build --wait --wait-timeout 180
+      - name: Run all browser and grading tests
+        if: matrix.suite == 'live'
+        run: npm run e2e:live -- --forbid-only --reporter=list
+      - name: Verify both demo logins
+        if: matrix.suite == 'demo'
+        run: npx tsx tests/demo-login.ts
+      - name: Check C++ and Python verdicts and worker recovery
+        if: matrix.suite == 'demo'
+        run: npm run smoke
+      - name: Diagnose failures
+        if: failure() && hashFiles('.env') != ''
+        run: |
+          docker compose ps -a
+          docker compose logs --no-color --tail 100
+      - name: Remove test containers and data
+        if: always() && hashFiles('.env') != ''
+        run: docker compose down --volumes --remove-orphans
