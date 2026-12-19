@@ -24,10 +24,11 @@ import {
   LogOut,
   ChevronRight,
   Menu,
-  Settings,
+  UserRound,
 } from 'lucide-react'
 import { api, Brand, Context, Missing, type Data } from './ui'
 import { Auth } from './auth'
+import { Profile } from './profile'
 import { Dashboard, Problems, Assignments, HistoryPage, Grades, Rank } from './pages'
 import { Students, ProblemForm } from './forms'
 import { AssignmentForm } from './assignment'
@@ -118,7 +119,7 @@ function App() {
       </div>
     )
   if (u && data && path === '/settings') return <Navigate replace to="/profile" />
-  if (!u || !data || ['/profile', '/change-password', '/settings'].includes(path)) {
+  if (!u || !data || path === '/change-password') {
     if (!u && !['/login', '/register'].includes(path)) return <Navigate to="/login" replace />
     if (u && !data && path !== (u.temporary ? '/change-password' : '/account/status'))
       return <Navigate to={u.temporary ? '/change-password' : '/account/status'} replace />
@@ -138,7 +139,8 @@ function App() {
     ['grades', 'Bảng điểm', GraduationCap],
     ['leaderboard', 'Xếp hạng', Trophy],
   ] as const
-  const label = links.find(([k]) => path.startsWith(base + '/' + k))?.[1]
+  const label =
+    path === '/profile' ? 'Hồ sơ cá nhân' : links.find(([k]) => path.startsWith(base + '/' + k))?.[1]
   return (
     <Context.Provider value={{ ...data, user: u, admin, base, dark, refresh, logout }}>
       <div className={workspace ? 'ide' : 'shell ' + (mini ? 'mini ' : '') + (open ? 'show' : '')}>
@@ -154,8 +156,8 @@ function App() {
                   </NavLink>
                 ))}
               </nav>
-              <NavLink to="/profile" title="Hồ sơ">
-                <Settings />
+              <NavLink to="/profile" title="Hồ sơ cá nhân">
+                <UserRound />
                 <span>Hồ sơ cá nhân</span>
               </NavLink>
               <button onClick={logout} title="Đăng xuất">
@@ -179,7 +181,7 @@ function App() {
               <div className="grow" />
               {toggle}
               <Link className="identity" to="/profile">
-                <i>{u.name.split(' ').at(-1)?.[0]}</i>
+                <i>{u.name.trim().split(/\s+/).at(-1)?.[0] || '?'}</i>
                 <span>
                   {u.name}
                   <small>{u.code}</small>
@@ -205,6 +207,7 @@ function App() {
               <Route path={base + '/submissions'} element={<HistoryPage />} />
               <Route path={base + '/grades/:id?'} element={<Grades />} />
               <Route path={base + '/leaderboard'} element={<Rank />} />
+              <Route path="/profile" element={<Profile />} />
               {['/problems/:pid', '/assignments/:aid/problems/:pid', '/submissions/:sid'].map((k) => (
                 <Route key={k} path={k} element={<Workspace toggle={toggle} />} />
               ))}

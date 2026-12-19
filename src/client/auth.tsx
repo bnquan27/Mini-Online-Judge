@@ -16,9 +16,8 @@ export function Auth({
     nav = useNavigate()
   const register = !u && path === '/register',
     change = u && (u.temporary || path === '/change-password') && u.status === 'ACTIVE',
-    profile = u && path === '/profile' && u.status === 'ACTIVE',
     rejected = u?.status === 'REJECTED',
-    status = u && !profile && !change
+    status = u && !change
   const [show, toggle] = useState(false)
   const [spaceWarning, warn] = useState(false)
   const { busy, run, error, clearError } = useAction()
@@ -35,7 +34,7 @@ export function Auth({
             warn(!u && !register && secret.trim() !== secret)
             run(async () => {
               await api(
-                profile || rejected
+                rejected
                   ? 'profile'
                   : change
                     ? 'password'
@@ -52,28 +51,24 @@ export function Auth({
           <div>
             {status && <Clock3 className="mb-4" />}
             <h1>
-              {profile
-                ? 'Hồ sơ cá nhân'
-                : change
-                  ? 'Đổi mật khẩu'
-                  : status
-                    ? labels[u.status]
-                    : register
-                      ? 'Đăng ký tài khoản'
-                      : 'Đăng nhập'}
+              {change
+                ? 'Đổi mật khẩu'
+                : status
+                  ? labels[u.status]
+                  : register
+                    ? 'Đăng ký tài khoản'
+                    : 'Đăng nhập'}
             </h1>
             <p>
-              {profile
-                ? u.code + ' · ' + u.name
-                : change
-                  ? 'Dùng mật khẩu mới để đăng nhập lại.'
-                  : status
-                    ? rejected
-                      ? u.reason || 'Cập nhật và gửi lại thông tin.'
-                      : 'Giảng viên sẽ xét duyệt yêu cầu của bạn.'
-                    : register
-                      ? 'Gửi thông tin để giảng viên xét duyệt.'
-                      : 'Đăng nhập để tiếp tục luyện tập và làm bài.'}
+              {change
+                ? 'Dùng mật khẩu mới để đăng nhập lại.'
+                : status
+                  ? rejected
+                    ? u.reason || 'Cập nhật và gửi lại thông tin.'
+                    : 'Giảng viên sẽ xét duyệt yêu cầu của bạn.'
+                  : register
+                    ? 'Gửi thông tin để giảng viên xét duyệt.'
+                    : 'Đăng nhập để tiếp tục luyện tập và làm bài.'}
             </p>
           </div>
           {(register || rejected) && (
@@ -94,7 +89,7 @@ export function Auth({
               </label>
             </>
           )}
-          {(!u || profile || rejected) && (
+          {(!u || rejected) && (
             <label>
               Email
               <div className="field">
@@ -159,15 +154,13 @@ export function Auth({
             <Button disabled={busy}>
               {busy
                 ? 'Đang xử lý…'
-                : profile
-                  ? 'Lưu hồ sơ'
-                  : change
-                    ? 'Đổi mật khẩu'
-                    : rejected
-                      ? 'Gửi lại yêu cầu'
-                      : register
-                        ? 'Đăng ký'
-                        : 'Đăng nhập'}
+                : change
+                  ? 'Đổi mật khẩu'
+                  : rejected
+                    ? 'Gửi lại yêu cầu'
+                    : register
+                      ? 'Đăng ký'
+                      : 'Đăng nhập'}
               <ArrowRight />
             </Button>
           )}
@@ -199,7 +192,6 @@ export function Auth({
           ) : (
             <div className="row between">
               {!u.temporary && u.status === 'ACTIVE' && <Link to="/">Tổng quan</Link>}
-              {profile && <Link to="/change-password">Đổi mật khẩu</Link>}
               {status && (
                 <button type="button" onClick={refresh}>
                   Kiểm tra lại

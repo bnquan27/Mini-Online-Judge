@@ -522,12 +522,20 @@ test('PROFILE-01 updates contact email and preserves approved account identity',
   await expect(identity).toContainText(account.code)
   await expect(identity.locator('i')).toHaveText(account.name.split(' ').at(-1)![0])
   await identity.click()
+  await expect(page).toHaveURL(/\/profile$/)
+  await expect(page.getByRole('navigation')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Hồ sơ cá nhân' })).toBeVisible()
-  await expect(page.getByText(`${account.code} · ${account.name}`)).toBeVisible()
+  const card = page.getByLabel('Thông tin tài khoản')
+  await expect(card).toContainText(account.code)
+  await expect(card).toContainText(account.name)
+  await expect(card).toContainText('Hoạt động')
   const updated = student()
   await page.getByLabel('Email').fill(updated.email)
+  await expect(page.getByRole('button', { name: 'Hoàn tác' })).toBeVisible()
   await page.getByRole('button', { name: 'Lưu hồ sơ' }).click()
-  await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(page).toHaveURL(/\/profile$/)
+  await expect(page.getByRole('status')).toContainText('Đã cập nhật thông tin hồ sơ.')
+  await expect(card).toContainText(updated.email)
   expect(await (await page.request.get('/api/me')).json()).toMatchObject({ email: updated.email })
   await expect(
     await post(page.request, baseURL!, 'profile', {
@@ -543,6 +551,41 @@ test('PROFILE-01 updates contact email and preserves approved account identity',
     role: 'student',
     status: 'ACTIVE',
   })
-  await page.goto('/profile')
+  await page.goto('/settings')
+  await expect(page).toHaveURL(/\/profile$/)
   await expect(page.getByLabel('Email')).toHaveValue(updated.email)
+})
+
+test('PROFILE-01 changes password directly on the profile page and renders instructor profile in shell', async ({
+  page,
+  teacher,
+  baseURL,
+}) => {
+  const account = student()
+  const user = await pending(page, baseURL!, account)
+  await expect(
+    await post(teacher.request, baseURL!, 'users', {
+      ...user,
+      action: 'approve',
+    }),
+  ).toBeOK()
+  await page.goto('/profile')
+  await page.getByLabel('Mật khẩu hiện tại').fill(password)
+  await page.getByLabel('Mật khẩu mới').fill(changedPassword)
+  const repeat = page.getByLabel('Xác nhận mật khẩu')
+  await repeat.fill('Mismatch99!')
+  await page.getByRole('button', { name: 'Đổi mật khẩu' }).click()
+  expect(await repeat.evaluate((input: HTMLInputElement) => input.validationMessage)).toBe(
+    'Mật khẩu chưa khớp.',
+  )
+  await repeat.fill(changedPassword)
+  await page.getByRole('button', { name: 'Đổi mật khẩu' }).click()
+  await expect(page).toHaveURL(/\/login$/)
+  expect((await page.request.get('/api/me')).status()).toBe(401)
+  await login(page, account.email, changedPassword)
+  await expect(page).toHaveURL(/\/dashboard$/)
+  await teacher.goto('/profile')
+  await expect(teacher.getByRole('navigation')).toBeVisible()
+  await expect(teacher.getByLabel('Thông tin tài khoản')).toContainText('Giảng viên')
+  await expect(teacher.getByLabel('Thông tin tài khoản')).toContainText('Mã giảng viên')
 })
