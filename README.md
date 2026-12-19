@@ -60,6 +60,15 @@ Mỗi dòng Input chứa một giá trị JSON. Ví dụ với `twoSum(nums, tar
 
 Output là `[0,1]`. Khi bật **Bỏ qua thứ tự kết quả**, `[1,0]` cũng đúng. Số lần xuất hiện của từng phần tử vẫn phải khớp. Các đề dùng stdin/stdout giữ nguyên cách chấm cũ.
 
+## CI trên GitHub Actions
+
+Workflow [CI](.github/workflows/ci.yml) chạy khi mở, mở lại hoặc cập nhật PR và khi push lên `main`. Mỗi nhóm chạy trên một máy Ubuntu riêng với Node.js 24, Chromium, PostgreSQL, app và worker Docker. Không cần đưa `.env` hoặc mật khẩu cá nhân lên GitHub.
+
+- **Docker / live** chạy build, Vitest và toàn bộ `*.spec.ts`, `*.live.ts` qua `npm run e2e:live` trên app thật ở cổng 3010.
+- **Docker / demo** bật `LOCAL_DEMO`, kiểm tra đăng nhập cả hai vai trò rồi chạy `npm run smoke` để kiểm tra kết quả chấm C++ và Python.
+
+Khi có lỗi, mở tab **Actions** và xem bước thất bại cùng nhật ký **Diagnose failures**. Workflow dọn các container và volume kiểm thử sau mỗi lượt chạy.
+
 ## Phát triển và kiểm thử
 
 ```sh
