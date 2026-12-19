@@ -21,10 +21,12 @@ test.beforeAll(async ({ request }) => {
 })
 test.beforeEach(async ({ page }) => {
   await page.context().addCookies(cookies)
+})
+async function openProblem(page: Page) {
   const { problems } = await (await page.request.get('/api/data')).json()
   await page.goto('/problems/' + problems.find((p: { slug: string }) => p.slug === 'two-sum').id)
   await expect(page.locator('.view-lines').first()).toBeVisible()
-})
+}
 async function toggle(page: Page, name: string) {
   await page.getByTitle('Cài đặt').click()
   await page.getByLabel(name).click()
@@ -42,6 +44,7 @@ for (const [key, expected] of [
   ['Shift+KeyI', ['newfirst', 'last']],
 ] as const) {
   test('Vim · ' + key + ' nhập đúng dòng', async ({ page }) => {
+    await openProblem(page)
     await write(page, 'first\nlast')
     await toggle(page, 'Chế độ Vim')
     await page.locator('.view-lines').first().click()
@@ -56,6 +59,7 @@ for (const [key, expected] of [
   })
 }
 test('Vim · O mở dòng phía trên ở giữa tệp và o mở dòng cuối', async ({ page }) => {
+  await openProblem(page)
   await write(page, 'first\nlast')
   await toggle(page, 'Chế độ Vim')
   await page.locator('.view-lines').first().click()
@@ -69,6 +73,7 @@ test('Vim · O mở dòng phía trên ở giữa tệp và o mở dòng cuối',
   await expect(page.locator('.view-line')).toHaveText(['first', 'middle', 'last', 'end'])
 })
 test('Vim · di chuyển, xóa từ, nhập, chọn, lưu lựa chọn và tắt', async ({ page }) => {
+  await openProblem(page)
   await write(page, 'one two three')
   await toggle(page, 'Chế độ Vim')
   const bar = page.locator('.vimStatus')
@@ -106,6 +111,7 @@ for (const [lang, server, source, member] of [
   ['py', 'Pyright', 'def f(nums: list[int]):\n    nums', 'append'],
 ]) {
   test('LSP · ' + lang + ' · ' + server + ' gợi ý thành viên và chèn vào mã', async ({ page }) => {
+    await openProblem(page)
     await page.getByLabel('Ngôn ngữ').selectOption(lang)
     await write(page, source)
     const result = page.waitForResponse((r) => r.url().endsWith('/api/completions'), { timeout: 35000 })
@@ -123,6 +129,7 @@ for (const [lang, server, source, member] of [
   })
 }
 test('LSP · Ctrl+Space trong Vim Insert và tắt gợi ý', async ({ page }) => {
+  await openProblem(page)
   await page.getByLabel('Ngôn ngữ').selectOption('py')
   await write(page, 'names = ["abc"]\nnames.ap')
   await toggle(page, 'Chế độ Vim')
@@ -144,7 +151,7 @@ test('LSP · chuẩn bị khi mở bài và đổi ngôn ngữ mà không gửi 
     const event = page.waitForResponse(
       (r) => r.url().endsWith('/api/completions/prepare') && r.request().postDataJSON().language === language,
     )
-    if (language === 'cpp') await page.reload()
+    if (language === 'cpp') await openProblem(page)
     else await page.getByLabel('Ngôn ngữ').selectOption(language)
     const response = await event
     expect(response.request().postDataJSON()).toEqual({ language })
