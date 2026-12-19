@@ -946,6 +946,12 @@ article ol {
   flex: 1;
   padding: 20px;
 }
+.vimStatus {
+  border-top: 1px solid var(--line);
+  padding: 4px 12px;
+  font: 13px/20px 'JetBrains Mono', monospace;
+  overflow-wrap: anywhere;
+}
 .editor {
   flex: 1;
   min-height: 0;

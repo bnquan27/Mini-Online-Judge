@@ -1,4 +1,3 @@
-import { templates, twoSum } from '../shared/solution'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { drizzle as embedded } from 'drizzle-orm/pglite'
 import { PGlite } from '@electric-sql/pglite'
@@ -14,6 +13,8 @@ function queries(db: Executor) {
     return (await db.execute(statement)).rows as T[]
   }
 }
+export const twoSumStatement =
+  'Cho một dãy số nguyên và một số nguyên đích. Hãy tìm hai vị trí khác nhau có tổng hai giá trị bằng số đích. Mỗi test có đúng một cặp đáp án.\n\n### Input\nDòng đầu chứa số phần tử n và số đích. Dòng thứ hai chứa n số nguyên cách nhau bởi dấu cách.\n\n### Output\nIn hai chỉ số tính từ 0, theo thứ tự tăng dần và cách nhau bởi dấu cách.\n\nVí dụ, 2 + 7 = 9 nên in `0 1` trong ví dụ đầu tiên.'
 export type Query = ReturnType<typeof queries>
 export type DB = Awaited<ReturnType<typeof connect>>
 export async function connect(path = process.env.DATA_DIR || '.data') {
@@ -35,6 +36,9 @@ export async function connect(path = process.env.DATA_DIR || '.data') {
     for (const stmt of readFileSync('drizzle/0001.sql', 'utf8').split(';'))
       if (stmt.trim()) await q(sql.raw(stmt))
     await transaction(async (run) => {
+      await run(sql`update problems set data = jsonb_set(data, '{languages}', ${JSON.stringify(initialProblem.languages)}::jsonb)
+        where slug in ('tong-hai-so', 'day-con', 'two-sum') and data->>'id' = '0'
+        and data->'languages' = '["cpp","py"]'::jsonb and not data ? 'rs'`)
       if (!(await run(sql`select id from users limit 1`)).length) {
         for (const [code, name, email, role] of [
           ['GV01', 'Nguyễn Minh Anh', 'teacher@demo.vn', 'instructor'],
@@ -92,20 +96,17 @@ export async function connect(path = process.env.DATA_DIR || '.data') {
       }
       const problem = {
         ...initialProblem,
-        ...templates(twoSum),
-        solution: twoSum,
         title: 'Two Sum',
         slug: 'two-sum',
         tags: 'Mảng, Bảng băm',
         status: 'PUBLIC',
-        statement:
-          'Cho mảng số nguyên `nums` và số nguyên `target`. Trả về hai chỉ số khác nhau có tổng giá trị tương ứng bằng `target`. Chỉ số bắt đầu từ 0. Mỗi test có đúng một cặp đáp án. Bạn có thể trả về hai chỉ số theo bất kỳ thứ tự nào.\n\nVí dụ, với `[2,7,11,15]` và `9`, ta có `nums[0] + nums[1] = 9`.',
+        statement: twoSumStatement,
         tests: [
-          ['[2,7,11,15]\n9', '[0,1]'],
-          ['[3,2,4]\n6', '[1,2]'],
-          ['[3,3]\n6', '[0,1]'],
-          ['[-4,2,7,1]\n-3', '[0,3]'],
-          ['[8,0,4,0]\n0', '[1,3]'],
+          ['4 9\n2 7 11 15', '0 1'],
+          ['3 6\n3 2 4', '1 2'],
+          ['2 6\n3 3', '0 1'],
+          ['4 -3\n-4 2 7 1', '0 3'],
+          ['4 0\n8 0 4 0', '1 3'],
         ].map(([input, expected], i) => ({ input, expected, sample: i < 2, weight: 1 })),
       }
       await run(

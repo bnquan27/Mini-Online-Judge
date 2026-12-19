@@ -9,7 +9,9 @@ for (const [key, tag] of [
   ['PY_IMAGE', 'python:3.13-slim-bookworm'],
 ]) {
   const value = env.match(new RegExp('^' + key + '=(.*)$', 'm'))?.[1]
-  execFileSync(command, [...prefix, 'pull', value || tag], { stdio: 'inherit' })
+  execFileSync(command, [...prefix, 'pull', value || tag], {
+    stdio: 'inherit',
+  })
   if (!value) {
     const digest = execFileSync(
       command,
@@ -21,4 +23,10 @@ for (const [key, tag] of [
     env = value === undefined ? env.trimEnd() + '\n' + pin + '\n' : env.replace(key + '=', pin)
   }
 }
-writeFileSync('.env', env)
+const tools = execFileSync(
+  command,
+  [...prefix, 'build', '--target', 'tools', '-q', '-t', 'mini-judge-tools', '.'],
+  { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] },
+).trim()
+if (!/^sha256:[a-f0-9]{64}$/.test(tools)) throw Error('Missing tools image ID')
+writeFileSync('.env', env.replace(/^TOOLS_IMAGE=.*$/m, '').trimEnd() + '\nTOOLS_IMAGE=' + tools + '\n')

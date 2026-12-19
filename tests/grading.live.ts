@@ -93,7 +93,9 @@ async function result(client: APIRequestContext, id: number) {
   return get()
 }
 async function writeCode(page: Page, code: string) {
-  await page.getByLabel('Ngôn ngữ').selectOption('py')
+  const language = page.getByRole('combobox', { name: 'Ngôn ngữ', exact: true })
+  await language.selectOption('py')
+  await expect(language).toHaveValue('py')
   await page.locator('.monaco-editor').first().click()
   await page.keyboard.press('Control+a')
   await page.keyboard.insertText(code)

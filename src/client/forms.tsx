@@ -1,4 +1,4 @@
-import { templates, twoSum, type Signature } from '../shared/solution'
+import { languages } from '../shared/languages'
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate, useParams, Link } from 'react-router-dom'
 import { Plus, Copy, Trash2, GripVertical, ArrowUp } from 'lucide-react'
@@ -26,7 +26,15 @@ export function useDirty(dirty: boolean) {
     }
   }, [dirty])
 }
-const blank = { id: 0, code: '', name: '', email: '', status: '', role: 'student', temporary: false }
+const blank = {
+  id: 0,
+  code: '',
+  name: '',
+  email: '',
+  status: '',
+  role: 'student',
+  temporary: false,
+}
 export function Students() {
   const { users, refresh } = useApp(),
     [edit, set] = useState<User>(),
@@ -42,7 +50,10 @@ export function Students() {
       try {
         for (const v of list) {
           try {
-            const { temp } = await api<{ temp?: string }>('users', { ...v, action })
+            const { temp } = await api<{ temp?: string }>('users', {
+              ...v,
+              action,
+            })
             if (temp) issued.push(v.code + ' · ' + temp)
           } catch (error) {
             if (
@@ -241,77 +252,6 @@ export function Students() {
     </>
   )
 }
-const defaultSolution: Signature = {
-  method: 'solve',
-  params: [{ name: 'nums', type: 'int[]' }],
-  returns: 'int[]',
-  unordered: false,
-}
-function SolutionFields({ s, change }: { s: Signature; change: (solution: Signature) => void }) {
-  function types(value: Signature['returns'], set: (v: Signature['returns']) => void) {
-    return (
-      <select value={value} onChange={(e) => set(e.target.value as Signature['returns'])}>
-        <option>int</option>
-        <option>int[]</option>
-      </select>
-    )
-  }
-  return (
-    <>
-      <div className="pair">
-        <label>
-          Tên phương thức
-          <input value={s.method} onChange={(e) => change({ ...s, method: e.target.value })} />
-        </label>
-        <label>
-          Kiểu trả về{types(s.returns, (returns) => change({ ...s, returns, unordered: false }))}
-        </label>
-      </div>
-      {s.params.map((param, i) => {
-        const edit = (next: typeof param) =>
-          change({ ...s, params: s.params.map((p, j) => (i === j ? next : p)) })
-        return (
-          <div className="row" key={i}>
-            <label>
-              Tham số {i + 1}
-              <input value={param.name} onChange={(e) => edit({ ...param, name: e.target.value })} />
-            </label>
-            <label>
-              Kiểu {i + 1}
-              {types(param.type, (type) => edit({ ...param, type }))}
-            </label>
-            <button
-              aria-label={'Xóa tham số ' + (i + 1)}
-              disabled={s.params.length === 1}
-              onClick={() => change({ ...s, params: s.params.filter((_, j) => j !== i) })}
-            >
-              <Trash2 />
-            </button>
-          </div>
-        )
-      })}
-      <div className="row">
-        <button
-          disabled={s.params.length >= 12}
-          onClick={() => change({ ...s, params: [...s.params, { name: '', type: 'int' }] })}
-        >
-          <Plus />
-          Thêm tham số
-        </button>
-        {s.returns === 'int[]' && (
-          <label>
-            <input
-              type="checkbox"
-              checked={s.unordered}
-              onChange={(e) => change({ ...s, unordered: e.target.checked })}
-            />
-            Bỏ qua thứ tự kết quả
-          </label>
-        )}
-      </div>
-    </>
-  )
-}
 export function reorder<T>(items: T[], from: number, to: number) {
   const list = [...items]
   list.splice(to, 0, ...list.splice(from, 1))
@@ -331,20 +271,23 @@ export function ProblemForm() {
   function update(fields: Partial<Problem>) {
     set({ ...p, ...fields })
   }
-  const starter = p.solution ? templates(p.solution) : p
   const sum = p.tests.reduce((s, t) => s + t.weight, 0)
   function save(status: Problem['status'], duplicate = false) {
     if (status !== 'DRAFT' && !confirm('Xác nhận chuyển đề sang ' + labels[status] + '?')) return
     run(async () => {
       const { id } = await api<{ id: number }>('problems', {
         ...p,
-        cpp: starter.cpp,
-        py: starter.py,
         status,
-        ...(duplicate ? { id: 0, slug: p.slug + '-' + Date.now(), title: p.title + ' (bản sao)' } : {}),
+        ...(duplicate
+          ? {
+              id: 0,
+              slug: p.slug + '-' + Date.now(),
+              title: p.title + ' (bản sao)',
+            }
+          : {}),
       })
       await refresh()
-      set({ ...p, cpp: starter.cpp, py: starter.py, status, id })
+      set({ ...p, status, id })
       nav('/teacher/problems/' + id + '/edit', { replace: true })
     })
   }
@@ -410,7 +353,11 @@ export function ProblemForm() {
               Độ khó
               <select
                 value={p.difficulty}
-                onChange={(e) => update({ difficulty: e.target.value as Problem['difficulty'] })}
+                onChange={(e) =>
+                  update({
+                    difficulty: e.target.value as Problem['difficulty'],
+                  })
+                }
               >
                 {['Dễ', 'Trung bình', 'Khó'].map((x) => (
                   <option key={x}>{x}</option>
@@ -427,85 +374,56 @@ export function ProblemForm() {
             </label>
             <label>
               Bộ nhớ (MB)
-              <input
-                type="number"
-                value={p.memory}
-                onChange={(e) => update({ memory: +e.target.value })}
-              />
+              <input type="number" value={p.memory} onChange={(e) => update({ memory: +e.target.value })} />
             </label>
           </div>
-          <div className="row">
-            {(['cpp', 'py'] as const).map((l) => (
-              <label key={l}>
-                <input
-                  type="checkbox"
-                  checked={p.languages.includes(l)}
-                  onChange={(e) =>
-                    update({
-                      languages: e.target.checked
-                        ? [...p.languages, l]
-                        : p.languages.filter((x) => x !== l),
-                    })
-                  }
-                />
-                {lang(l)}
-              </label>
-            ))}
-            {!p.solution && (
-              <label>
-                <input
-                  type="checkbox"
-                  checked={p.exact}
-                  onChange={(e) => update({ exact: e.target.checked })}
-                />
-                So khớp chính xác
-              </label>
-            )}
-          </div>
-          <label>
-            Cách chấm
-            <select
-              value={p.solution ? 'solution' : 'stdio'}
-              onChange={(e) =>
-                update(
-                  e.target.value === 'solution'
-                    ? { solution: defaultSolution }
-                    : {
-                        solution: undefined,
-                        ...(original.solution ? { cpp: initialProblem.cpp, py: initialProblem.py } : {}),
-                      },
-                )
-              }
-            >
-              <option value="stdio">Đọc và ghi chuẩn (stdin/stdout)</option>
-              <option value="solution">Phương thức của Solution</option>
-            </select>
-          </label>
-          {p.solution && (
-            <>
-              <button
-                onClick={() => {
-                  if (
-                    JSON.stringify(p.solution) === JSON.stringify(defaultSolution) ||
-                    confirm('Thay phương thức, tham số và quy tắc so sánh hiện tại bằng mẫu Two Sum?')
-                  )
-                    update({ solution: twoSum })
-                }}
+          <div className="pair">
+            <label>
+              Ngôn ngữ cho phép
+              <select
+                value={
+                  p.languages.length === languages.length
+                    ? 'all'
+                    : p.languages.length === 1
+                      ? p.languages[0]
+                      : 'custom'
+                }
+                onChange={(e) =>
+                  update({
+                    languages:
+                      e.target.value === 'all'
+                        ? [...languages]
+                        : languages.filter((l) => l === e.target.value),
+                  })
+                }
               >
-                Dùng mẫu Two Sum
-              </button>
-              <SolutionFields s={p.solution} change={(solution) => update({ solution })} />
-            </>
-          )}
+                <option value="all">Tất cả ngôn ngữ</option>
+                {p.languages.length > 1 && p.languages.length < languages.length && (
+                  <option value="custom" disabled>
+                    {p.languages.map(lang).join(' / ')}
+                  </option>
+                )}
+                {languages.map((l) => (
+                  <option key={l} value={l}>
+                    Chỉ {lang(l)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={p.exact}
+                onChange={(e) => update({ exact: e.target.checked })}
+              />
+              So khớp chính xác
+            </label>
+          </div>
         </section>
         <section id="s1" className="panel pair">
           <label>
             Nội dung Markdown
-            <textarea
-              rows={14}
-              value={p.statement}
-              onChange={(e) => update({ statement: e.target.value })}
-            />
+            <textarea rows={14} value={p.statement} onChange={(e) => update({ statement: e.target.value })} />
           </label>
           <div>
             <h3>Xem trước</h3>
@@ -514,18 +432,15 @@ export function ProblemForm() {
         </section>
         <section className="panel stack" id="s2">
           <h2>Test case · Tổng trọng số {sum}</h2>
-          {p.solution ? (
-            <p>
-              Input gồm mỗi tham số trên một dòng theo thứ tự{' '}
-              {p.solution.params.map((p) => p.name).join(', ')}. Dùng số nguyên 32 bit hoặc mảng như
-              [2,7,11,15]. Output là giá trị trả về kiểu {p.solution.returns}.
-            </p>
-          ) : (
-            <p>Để trống Input hoặc Output nếu dữ liệu là chuỗi rỗng.</p>
-          )}
+          <p>
+            Chương trình đọc Input từ stdin và in kết quả ra stdout. Có thể để trống nếu dữ liệu là chuỗi
+            rỗng.
+          </p>
           {p.tests.map((t, i) => {
             const edit = (patch: Partial<typeof t>) =>
-              update({ tests: p.tests.map((x, j) => (i === j ? { ...x, ...patch } : x)) })
+              update({
+                tests: p.tests.map((x, j) => (i === j ? { ...x, ...patch } : x)),
+              })
             return (
               <div
                 key={i}
@@ -583,7 +498,15 @@ export function ProblemForm() {
             <button
               onClick={() =>
                 update({
-                  tests: [...p.tests, { input: '', expected: '', sample: !p.tests.length, weight: 1 }],
+                  tests: [
+                    ...p.tests,
+                    {
+                      input: '',
+                      expected: '',
+                      sample: !p.tests.length,
+                      weight: 1,
+                    },
+                  ],
                 })
               }
             >
@@ -616,8 +539,7 @@ export function ProblemForm() {
                           }
                         }),
                     )
-                    if (tests.length * 2 !== files.length)
-                      throw Error('Kiểm tra lại từng cặp .in và .out')
+                    if (tests.length * 2 !== files.length) throw Error('Kiểm tra lại từng cặp .in và .out')
                     update({ tests: [...p.tests, ...tests] })
                   })
                 }}
@@ -626,15 +548,10 @@ export function ProblemForm() {
           </div>
         </section>
         <section className="panel pair" id="s3">
-          {(['cpp', 'py'] as const).map((l) => (
+          {p.languages.map((l) => (
             <label key={l}>
-              Mã mẫu {lang(l)}
-              <textarea
-                rows={8}
-                readOnly={!!p.solution}
-                value={starter[l]}
-                onChange={(e) => update({ [l]: e.target.value })}
-              />
+              Mã mẫu {lang(l)} (để trống để sinh viên tự viết)
+              <textarea rows={8} value={p[l]} onChange={(e) => update({ [l]: e.target.value })} />
             </label>
           ))}
         </section>

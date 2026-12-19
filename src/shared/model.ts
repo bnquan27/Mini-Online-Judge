@@ -1,4 +1,5 @@
-import { signature } from './solution'
+import { languages, names, type Language } from './languages'
+import type { Signature } from './solution'
 import { z } from 'zod'
 export type User = {
   id: number
@@ -23,16 +24,37 @@ export const problem = z.object({
   statement: text,
   time: num.min(100).max(10000),
   memory: num.min(32).max(1024),
-  languages: z.array(z.enum(['cpp', 'py'])).min(1),
+  languages: z
+    .array(z.enum(languages))
+    .min(1)
+    .max(languages.length)
+    .refine((v) => new Set(v).size === v.length),
   cpp: text,
   py: text,
+  c: text.default(''),
+  rs: text.default(''),
+  go: text.default(''),
+  cs: text.default(''),
+  js: text.default(''),
+  ts: text.default(''),
+  java: text.default(''),
   exact: flag,
-  solution: signature.optional(),
+
   tests: z
-    .array(z.object({ input: text, expected: text, sample: flag, weight: num.max(100000) }))
+    .array(
+      z.object({
+        input: text,
+        expected: text,
+        sample: flag,
+        weight: num.max(100000),
+      }),
+    )
     .max(100),
 })
-export type Problem = z.infer<typeof problem> & { solved?: string; rate?: number }
+export type Problem = z.infer<typeof problem> & {
+  solved?: string
+  rate?: number
+}
 export type Case = Problem['tests'][number]
 export const assignment = z.object({
   id: num,
@@ -49,7 +71,15 @@ export const assignment = z.object({
   rank: flag,
   anonymous: flag,
   live: flag,
-  items: z.array(z.object({ pid: num, max: z.number().positive().max(10000) })).max(100),
+  items: z
+    .array(
+      z.object({
+        pid: num,
+        language: z.enum(languages).optional(),
+        max: z.number().positive().max(10000),
+      }),
+    )
+    .max(100),
 })
 export type Assignment = z.infer<typeof assignment>
 export type Result = {
@@ -72,7 +102,7 @@ export type Job = {
   title: string
   kind: string
   source: string
-  language: string
+  language: Language
   created: number
   late: boolean
   penalty: number
@@ -83,7 +113,7 @@ export type Job = {
   score?: number
   output?: string
   results: Result[]
-  snapshot: Problem
+  snapshot: Problem & { solution?: Signature }
 }
 export const initialProblem: Problem = {
   id: 0,
@@ -95,9 +125,16 @@ export const initialProblem: Problem = {
   status: 'DRAFT',
   time: 1000,
   memory: 256,
-  languages: ['cpp', 'py'],
-  cpp: '#include <iostream>\nusing namespace std;\n\nint main() {\n    \n    return 0;\n}',
-  py: '\n',
+  languages: [...languages],
+  c: '',
+  rs: '',
+  go: '',
+  cs: '',
+  js: '',
+  ts: '',
+  java: '',
+  cpp: '',
+  py: '',
   tests: [],
   exact: false,
 }
@@ -139,7 +176,7 @@ export function chosen(jobs: Job[], last: boolean) {
 }
 export const scoreText = (x?: number | null) =>
   x == null ? '—' : Number(x.toFixed(2)).toLocaleString('vi-VN')
-export const lang = (l: string) => (l === 'cpp' ? 'C++' : 'Python')
+export const lang = (l: string) => names[l as Language] ?? l
 export const labels: Record<string, string> = {
   ACTIVE: 'Hoạt động',
   LOCKED: 'Đã khóa',

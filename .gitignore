@@ -5,5 +5,12 @@ dist/
 .harness/
 test-results/
 playwright-report/
-*.log
+*.[lL][oO][gG]
+*.[lL][oO][gG].*
+*.[lL][oO][gG]-*
+[lL][oO][gG]/
+[lL][oO][gG][sS]/
 .data-preview/
+src-tauri/target/
+src-tauri/gen/
+src-tauri/runtime/
