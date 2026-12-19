@@ -1,0 +1,217 @@
+import { useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Eye, EyeOff, ArrowRight, Clock3, LockKeyhole, Mail } from 'lucide-react'
+import { api, Brand, Button, useAction } from './ui'
+import { labels, type User } from '../shared/model'
+export function Auth({
+  u,
+  refresh,
+  logout,
+}: {
+  u?: User
+  refresh: () => Promise<void>
+  logout: () => void
+}) {
+  const path = useLocation().pathname,
+    nav = useNavigate()
+  const register = !u && path === '/register',
+    change = u && (u.temporary || path === '/change-password') && u.status === 'ACTIVE',
+    profile = u && path === '/profile' && u.status === 'ACTIVE',
+    rejected = u?.status === 'REJECTED',
+    status = u && !profile && !change
+  const [show, toggle] = useState(false)
+  const [spaceWarning, warn] = useState(false)
+  const { busy, run, error, clearError } = useAction()
+  return (
+    <main className="auth">
+      <div className="authBox">
+        <Brand />
+        <form
+          className="stack panel"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const b = Object.fromEntries(new FormData(e.currentTarget))
+            const secret = String(b.password ?? '')
+            warn(!u && !register && secret.trim() !== secret)
+            run(async () => {
+              await api(
+                profile || rejected
+                  ? 'profile'
+                  : change
+                    ? 'password'
+                    : register
+                      ? 'auth/register'
+                      : 'auth/login',
+                b,
+              )
+              nav('/', { replace: true })
+              await refresh()
+            })
+          }}
+        >
+          <div>
+            {status && <Clock3 className="mb-4" />}
+            <h1>
+              {profile
+                ? 'Hồ sơ cá nhân'
+                : change
+                  ? 'Đổi mật khẩu'
+                  : status
+                    ? labels[u.status]
+                    : register
+                      ? 'Đăng ký tài khoản'
+                      : 'Đăng nhập'}
+            </h1>
+            <p>
+              {profile
+                ? u.code + ' · ' + u.name
+                : change
+                  ? 'Dùng mật khẩu mới để đăng nhập lại.'
+                  : status
+                    ? rejected
+                      ? u.reason || 'Cập nhật và gửi lại thông tin.'
+                      : 'Giảng viên sẽ xét duyệt yêu cầu của bạn.'
+                    : register
+                      ? 'Gửi thông tin để giảng viên xét duyệt.'
+                      : 'Đăng nhập để tiếp tục luyện tập và làm bài.'}
+            </p>
+          </div>
+          {(register || rejected) && (
+            <>
+              <label>
+                Mã số sinh viên
+                <input
+                  required
+                  name="code"
+                  defaultValue={u?.code}
+                  readOnly={!!u}
+                  pattern={'[a-zA-Z0-9_\\-]{1,30}'}
+                />
+              </label>
+              <label>
+                Họ và tên
+                <input required minLength={2} defaultValue={u?.name} name="name" />
+              </label>
+            </>
+          )}
+          {(!u || profile || rejected) && (
+            <label>
+              Email
+              <div className="field">
+                <Mail />
+                <input
+                  required
+                  type="email"
+                  name="email"
+                  autoComplete="email"
+                  defaultValue={u?.email}
+                  placeholder="ban@example.com"
+                />
+              </div>
+            </label>
+          )}
+          {(!u || change) &&
+            [...(change ? ['old'] : []), 'password', ...(register || change ? ['repeat'] : [])].map(
+              (k) => (
+                <label key={k}>
+                  {k === 'old'
+                    ? 'Mật khẩu hiện tại'
+                    : k === 'repeat'
+                      ? 'Xác nhận mật khẩu'
+                      : change
+                        ? 'Mật khẩu mới'
+                        : 'Mật khẩu'}
+                  <div className="field">
+                    <LockKeyhole />
+                    <input
+                      required
+                      minLength={8}
+                      maxLength={128}
+                      type={show ? 'text' : 'password'}
+                      placeholder="Tối thiểu 8 ký tự"
+                      name={k}
+                      autoComplete={k === 'old' || (!register && !change) ? 'current-password' : 'new-password'}
+                      onInput={(e) => {
+                        const f = e.currentTarget.form!
+                        const repeat = f.elements.namedItem('repeat') as HTMLInputElement
+                        repeat?.setCustomValidity(
+                          repeat.value !== f.password.value ? 'Mật khẩu chưa khớp.' : '',
+                        )
+                      }}
+                    />
+                    {k === 'password' && (
+                      <button
+                        type="button"
+                        aria-label="Hiện hoặc ẩn mật khẩu"
+                        onClick={() => toggle(!show)}
+                      >
+                        {show ? <EyeOff /> : <Eye />}
+                      </button>
+                    )}
+                  </div>
+                </label>
+              ),
+            )}
+          {error && spaceWarning ? (
+            <p role="alert">Mật khẩu có khoảng trắng ở đầu hoặc cuối. Hãy kiểm tra lại trước khi đăng nhập.</p>
+          ) : error}
+          {(!status || rejected) && (
+            <Button disabled={busy}>
+              {busy
+                ? 'Đang xử lý…'
+                : profile
+                  ? 'Lưu hồ sơ'
+                  : change
+                    ? 'Đổi mật khẩu'
+                    : rejected
+                      ? 'Gửi lại yêu cầu'
+                      : register
+                        ? 'Đăng ký'
+                        : 'Đăng nhập'}
+              <ArrowRight />
+            </Button>
+          )}
+          {import.meta.env.VITE_LOCAL_DEMO === 'true' && location.hostname === 'localhost' && !u && !register && (
+            <fieldset className="demoAccounts" disabled={busy}>
+              <legend>Điền sẵn tài khoản demo</legend>
+              <div className="pair">
+                {(['student', 'teacher'] as const).map((role) => (
+                  <button key={role} type="button" onClick={(event) => {
+                    const form = event.currentTarget.form!
+                    form.email.value = role + '@demo.vn'
+                    form.password.value = 'MiniJudge@123'
+                    toggle(false)
+                    clearError()
+                    warn(false)
+                    form.querySelector<HTMLButtonElement>('button.primary')?.focus()
+                  }}>
+                    {role === 'student' ? 'Sinh viên' : 'Giảng viên'}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          )}
+          {!u ? (
+            <p className="text-center">
+              {register ? 'Đã có tài khoản? ' : 'Chưa có tài khoản? '}
+              <Link to={register ? '/login' : '/register'}>{register ? 'Đăng nhập' : 'Đăng ký'}</Link>
+            </p>
+          ) : (
+            <div className="row between">
+              {!u.temporary && u.status === 'ACTIVE' && <Link to="/">Tổng quan</Link>}
+              {profile && <Link to="/change-password">Đổi mật khẩu</Link>}
+              {status && (
+                <button type="button" onClick={refresh}>
+                  Kiểm tra lại
+                </button>
+              )}
+              <button type="button" onClick={logout}>
+                Đăng xuất
+              </button>
+            </div>
+          )}
+        </form>
+      </div>
+    </main>
+  )
+}

@@ -1,0 +1,321 @@
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
+import ExcelJS from 'exceljs'
+import {
+  initialProblem,
+  initialAssignment,
+  type Assignment,
+  type User,
+  type Job,
+} from '../src/shared/model'
+
+let teacher: APIRequestContext
+const origin = process.env.ORIGIN || 'http://localhost:3010'
+const correct = 'print(sum(map(int,input().split())))'
+const partial = 'print(5)'
+const cpp = '#include <iostream>\nint main(){int a,b;std::cin>>a>>b;std::cout<<a+b;}'
+async function post(client: APIRequestContext, path: string, data: object) {
+  const send = () => client.post('/api/' + path, { data, headers: { origin } })
+  let response = await send()
+  if (response.status() === 429 && path.startsWith('auth/')) {
+    await new Promise((resolve) =>
+      setTimeout(resolve, 1000 * (Number(response.headers()['retry-after'] || 60) + 1)),
+    )
+    response = await send()
+  }
+  await expect(response).toBeOK()
+  return response.json()
+}
+test.beforeAll(async ({ playwright }) => {
+  teacher = await playwright.request.newContext({ baseURL: origin })
+  await post(teacher, 'auth/login', {
+    email: 'teacher@demo.vn',
+    password: process.env.DEMO_PASSWORD || 'MiniJudge@123',
+  })
+  expect((await (await teacher.get('/api/data')).json()).offline).toBe(false)
+})
+test.afterAll(async () => teacher.dispose())
+async function fixture(page: Page, settings: Partial<Assignment> = {}) {
+  const token = randomUUID().slice(0, 8)
+  const student = page.request,
+    code = '00' + token
+  await post(student, 'auth/register', {
+    name: 'Người học ' + token,
+    email: token + '@example.org',
+    code,
+    password: 'Exercise123!',
+  })
+  const user: User = await (await student.get('/api/me')).json()
+  await post(teacher, 'users', { ...user, action: 'approve' })
+  const { id: pid } = await post(teacher, 'problems', {
+    ...initialProblem,
+    title: 'Phép cộng ' + token,
+    slug: 'plus-' + token,
+    status: 'PRIVATE',
+    statement: 'In tổng hai số nguyên.',
+    time: 500,
+    tests: [
+      { input: '2 3', expected: '5', sample: true, weight: 12 },
+      { input: '11111 22222', expected: '33333', sample: false, weight: 8 },
+    ],
+  })
+  const now = Date.now()
+  const a = {
+    ...initialAssignment,
+    title: 'Thực hành ' + token,
+    status: 'ASSIGNED',
+    open: now - 60000,
+    due: now + 120000,
+    items: [{ pid, max: 5 }],
+    ...settings,
+  }
+  const { id: aid } = await post(teacher, 'assignments', a)
+  const path = 'problems/' + pid + '/submissions'
+  const submit = (source: string, extra: object = {}) =>
+    post(student, path, { source, aid, language: 'py', request: randomUUID(), ...extra })
+  return {
+    aid,
+    pid,
+    user,
+    code,
+    student,
+    submit,
+    path,
+    workspace: '/assignments/' + aid + '/problems/' + pid,
+    a,
+  }
+}
+async function result(client: APIRequestContext, id: number) {
+  const get = async () => (await client.get('/api/submissions/' + id)).json()
+  await expect
+    .poll(async () => (await get()).status, { timeout: 45000, intervals: [300, 500, 1000] })
+    .toBe('DONE')
+  return get()
+}
+async function writeCode(page: Page, code: string) {
+  await page.getByLabel('Ngôn ngữ').selectOption('py')
+  await page.locator('.monaco-editor').first().click()
+  await page.keyboard.press('Control+a')
+  await page.keyboard.insertText(code)
+}
+for (const [language, source, want] of [
+  ['cpp', cpp, 'AC'],
+  ['cpp', 'int main( {', 'CE'],
+  ['cpp', 'int main(){for(;;){}}', 'TLE'],
+  ['py', 'raise SystemExit(3)', 'RE'],
+  ['py', 'print("a"*1200000)', 'RE'],
+  ['py', partial, 'WA'],
+]) {
+  test('JUDGE-01 · ' + language + ' ' + want + ' · ' + source.slice(0, 20), async ({ page }) => {
+    const { submit, student } = await fixture(page)
+    const { id } = await submit(source, { language })
+    const job = await result(student, id)
+    expect(job.verdict).toBe(want)
+    if (source.includes('1200000')) expect(job.results[0].error).toContain('Output limit exceeded')
+    if (want === 'CE') expect(job.output).toContain('error')
+    if (want !== 'AC') expect((await result(student, (await submit(correct)).id)).verdict).toBe('AC')
+  })
+}
+test('RUN-01 · Chạy mẫu và tùy chỉnh không trừ lượt, không lưu lịch sử', async ({ page }) => {
+  const { workspace, student } = await fixture(page, { limit: 1 })
+  await page.goto(workspace)
+  await writeCode(page, correct)
+  await page.keyboard.press("Control+'")
+  await expect(page.getByText('Accepted', { exact: true })).toBeVisible({ timeout: 20000 })
+  await page.getByRole('button', { name: 'Test case' }).click()
+  await page.getByText('+ Tùy chỉnh').click()
+  await page.getByLabel('Input', { exact: true }).fill('15 26')
+  await page.getByRole('button', { name: 'Chạy thử' }).click()
+  await expect(page.getByText('41', { exact: true })).toBeVisible({ timeout: 20000 })
+  expect((await (await student.get('/api/data')).json()).jobs).toEqual([])
+  await expect(page.getByRole('button', { name: 'Nộp bài' })).toBeEnabled()
+})
+test('SUBMISSION-01 · Xác nhận lượt cuối, chống gửi trùng và hai yêu cầu đồng thời', async ({
+  page,
+}) => {
+  const { student, aid, path, workspace } = await fixture(page, { limit: 1 })
+  await page.goto(workspace)
+  await writeCode(page, correct)
+  const dialog = page.waitForEvent('dialog')
+  const press = page.keyboard.press('Control+Enter')
+  const prompt = await dialog
+  expect(prompt.message()).toContain('lượt cuối')
+  await prompt.dismiss()
+  await press
+  const data = { source: correct, language: 'py', confirmLast: true, aid }
+  const requests = [randomUUID(), randomUUID()]
+  const send = (request: string) =>
+    student.post('/api/' + path, { data: { ...data, request }, headers: { origin } })
+  const responses = await Promise.all(requests.map(send))
+  expect(responses.map((r) => r.status()).sort()).toEqual([202, 409])
+  const winner = responses.findIndex((r) => r.ok())
+  const receipt = await responses[winner].json()
+  expect(await (await send(requests[winner])).json()).toEqual(receipt)
+  await page.reload()
+  await expect(page.getByText('Accepted', { exact: true })).toBeVisible({ timeout: 20000 })
+  await expect(page.getByRole('button', { name: 'Nộp bài' })).toBeDisabled()
+})
+test('SUBMISSION-02 · Chấm một phần, bảo vệ test ẩn và khôi phục mã', async ({ page }) => {
+  const { submit, student, workspace } = await fixture(page)
+  const { id } = await submit(partial)
+  const job = await result(student, id)
+  expect(job.score).toBe(3)
+  expect(job.results[1]).toEqual({ index: 2, hidden: true, verdict: 'WA' })
+  expect(JSON.stringify(job)).not.toContain('11111')
+  await page.goto('/submissions/' + id)
+  await expect(page.getByText(/1 \/ 2 test đạt/)).toBeVisible()
+  page.once('dialog', (d) => d.accept())
+  await page.getByText('Mở trong trình soạn thảo').click()
+  await expect(page).toHaveURL(origin + workspace)
+  await expect(page.locator('.view-lines')).toContainText('print(5)')
+})
+for (const last of [true, false])
+  test(
+    'GRADE-01 · Chọn ' + (last ? 'lần cuối' : 'điểm cao nhất') + ' sau phạt và mở đúng bài',
+    async ({ page }) => {
+      const { aid, submit, student } = await fixture(page, {
+        last,
+        due: Date.now() - 1000,
+        end: Date.now() + 90000,
+      })
+      const best = await submit(correct, { confirmLate: true })
+      expect((await result(student, best.id)).score).toBe(4)
+      const recent = await submit(partial, { confirmLate: true })
+      expect((await result(student, recent.id)).score).toBeCloseTo(2.4)
+      await page.goto('/grades/' + aid)
+      await page.getByRole('link', { name: last ? '2,4' : '4', exact: true }).click()
+      await expect(page).toHaveURL(origin + '/submissions/' + (last ? recent.id : best.id))
+    },
+  )
+test('REPORT-01 · Đọc lại MSSV, điểm số và tổng từ Excel', async ({ page, browser }) => {
+  const { aid, submit, student, code } = await fixture(page)
+  await result(student, (await submit(partial)).id)
+  await page.goto('/grades/' + aid)
+  await expect(page.getByRole('table')).toBeVisible()
+  await expect(page.getByText('Xuất Excel')).toHaveCount(0)
+  const view = await browser.newPage({ storageState: await teacher.storageState() })
+  await view.goto(origin + '/teacher/grades/' + aid)
+  const download = view.waitForEvent('download')
+  await view.getByRole('button', { name: 'Xuất Excel' }).click()
+  const file = new ExcelJS.Workbook()
+  await file.xlsx.readFile(await (await download).path())
+  const sheet = file.worksheets[0]
+  expect(sheet.getCell('B1').value).toBe('Tạm thời')
+  expect(sheet.getSheetValues()).toContainEqual([undefined, code, expect.any(String), 3, 3, 'Đã chấm'])
+  await view.close()
+})
+test('DASH-01 và RANK-01 · Biên nhận trước hạn, xếp hạng ẩn danh sau khi đóng', async ({ page }) => {
+  const end = Date.now() + 16000
+  const { student, submit, aid, code } = await fixture(page, {
+    due: end,
+    delay: true,
+    live: true,
+    rank: true,
+    anonymous: true,
+  })
+  const { id } = await submit(correct)
+  expect((await result(teacher, id)).score).toBe(5)
+  const data = async () => (await student.get('/api/data')).json()
+  const hidden = await data()
+  expect(hidden.ranks[aid]).toBeUndefined()
+  expect(hidden.jobs[0].status).toBe('HELD')
+  for (const key of ['score', 'verdict', 'progress', 'results'])
+    expect(hidden.jobs[0]).not.toHaveProperty(key)
+  await page.goto('/dashboard')
+  await expect(page.getByText('Đã nhận', { exact: true })).toBeVisible()
+  await page.goto('/submissions/' + id)
+  await expect(page.getByText(/Đã nhận bài/)).toBeVisible()
+  await expect(page.getByText('Accepted', { exact: true })).toBeVisible({ timeout: 35000 })
+  const ranks = (await data()).ranks[aid]
+  expect(JSON.stringify(ranks)).not.toContain(code)
+  expect(ranks.find((r: { self: boolean }) => r.self)).toMatchObject({
+    rank: 1,
+    name: expect.stringMatching(/^Ẩn danh/),
+    values: [5, 1, 0],
+  })
+})
+test('RANK-01 · Luyện tập AC hai lần chỉ tính một đề và không cộng điểm lớp', async ({ page }) => {
+  const { student, aid } = await fixture(page)
+  for (let i = 0; i < 2; i++) {
+    const { id } = await post(student, 'problems/1/submissions', {
+      request: randomUUID(),
+      language: 'py',
+      source: correct,
+    })
+    expect((await result(student, id)).score).toBe(100)
+  }
+  const { jobs, ranks } = await (await student.get('/api/data')).json()
+  expect(jobs.filter((j: Job) => j.aid === aid)).toHaveLength(0)
+  expect(ranks[0].find((r: { self: boolean }) => r.self).values[0]).toBe(1)
+  await page.goto('/grades/' + aid)
+  await expect(page.getByText('Chưa nộp', { exact: true })).toBeVisible()
+})
+
+test('PROBLEM-03 · Giảng viên thử lời giải trên bộ test đã lưu', async ({ page, browser }) => {
+  const { pid, student } = await fixture(page)
+  const view = await browser.newPage({ storageState: await teacher.storageState() })
+  await view.goto(origin + '/teacher/problems/' + pid + '/edit')
+  await view.getByRole('link', { name: 'Thử đề đã lưu' }).click()
+  await writeCode(view, correct)
+  await view.getByRole('button', { name: 'Nộp bài' }).click()
+  await expect(view.getByText(/2 \/ 2 test đạt/)).toBeVisible({ timeout: 20000 })
+  await expect(view.getByText('Accepted', { exact: true })).toBeVisible()
+  expect((await (await student.get('/api/data')).json()).jobs).toHaveLength(0)
+  await view.close()
+})
+test('SUBMISSION-02 · Sinh viên khác không đọc được mã và kết quả', async ({ page, browser }) => {
+  const { submit, student } = await fixture(page)
+  const { id } = await submit(correct)
+  await result(student, id)
+  const peer = await browser.newPage({ baseURL: origin })
+  await post(peer.request, 'auth/login', {
+    email: 'student@demo.vn',
+    password: process.env.DEMO_PASSWORD || 'MiniJudge@123',
+  })
+  const response = await peer.request.get('/api/submissions/' + id)
+  expect(response.status()).toBe(403)
+  expect(await response.text()).not.toContain(correct)
+  await peer.goto('/submissions/' + id)
+  await expect(peer.getByRole('alert')).toContainText('quyền')
+  await expect(peer.locator('.monaco-editor')).toHaveCount(0)
+  await peer.close()
+})
+test('ASSIGNMENT-02 · Không nhận sau hạn và giữ bản nháp để xem lại', async ({ page }) => {
+  const { student, aid, path, workspace } = await fixture(page, { due: Date.now() - 1000, review: true })
+  await page.goto(workspace)
+  await writeCode(page, correct)
+  await expect(page.getByRole('button', { name: 'Nộp bài' })).toBeDisabled()
+  const res = await student.post('/api/' + path, {
+    headers: { origin },
+    data: { source: correct, aid, language: 'py', request: randomUUID() },
+  })
+  expect(res.status()).toBe(400)
+  expect((await res.json()).message).toContain('hết hạn')
+  await page.reload()
+  await expect(page.locator('.view-lines')).toContainText('print(sum')
+  expect((await (await student.get('/api/data')).json()).jobs).toHaveLength(0)
+})
+test('SUBMISSION-03 · Đổi mã không gán kết quả trước cho bản mới', async ({ page }) => {
+  const { workspace } = await fixture(page)
+  await page.goto(workspace)
+  await writeCode(page, correct)
+  await page.getByRole('button', { name: 'Nộp bài' }).click()
+  await expect(page.getByText('Accepted', { exact: true })).toBeVisible({ timeout: 20000 })
+  await writeCode(page, partial)
+  await expect(page.getByText(/phiên bản mã trước/)).toBeVisible()
+})
+test('ASSIGNMENT-02 · Nộp muộn cần xác nhận cả khi dùng phím tắt', async ({ page }) => {
+  const { workspace, student } = await fixture(page, { due: Date.now() - 1000, end: Date.now() + 90000 })
+  await page.goto(workspace)
+  await writeCode(page, correct)
+  const dialog = page.waitForEvent('dialog')
+  const press = page.keyboard.press('Control+Enter')
+  const prompt = await dialog
+  expect(prompt.message()).toContain('20%')
+  await prompt.dismiss()
+  await press
+  expect((await (await student.get('/api/data')).json()).jobs).toHaveLength(0)
+  page.once('dialog', (d) => d.accept())
+  await page.keyboard.press('Control+Enter')
+  await expect(page.getByText(/4 \/ 5 điểm/)).toBeVisible({ timeout: 20000 })
+})

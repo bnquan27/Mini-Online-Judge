@@ -1,0 +1,312 @@
+import {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  type ReactNode,
+  type ComponentProps,
+} from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Search, ChevronLeft, ChevronRight, Inbox, Terminal, X } from 'lucide-react'
+import { cva } from 'class-variance-authority'
+import * as Dialog from '@radix-ui/react-dialog'
+import { labels, type User, type Problem, type Assignment, type Job } from '../shared/model'
+export type Data = {
+  offline: boolean
+  now: number
+  users: User[]
+  problems: Problem[]
+  assignments: Assignment[]
+  jobs: Job[]
+  ranks: Record<string, { name: string; rank: number; self: boolean; values: number[] }[]>
+}
+export type State = Data & {
+  user: User
+  admin: boolean
+  dark: boolean
+  base: string
+  refresh: () => Promise<void>
+  logout: () => void
+}
+export const Context = createContext<State>(null!)
+export const useApp = () => useContext(Context)
+export async function api<T = unknown>(path: string, body?: unknown): Promise<T> {
+  let r: Response
+  try {
+    r = await fetch(
+      '/api/' + path,
+      body === undefined
+        ? {}
+        : {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          },
+    )
+  } catch {
+    throw Error('Mất kết nối. Hãy kiểm tra mạng và thử lại.')
+  }
+  if (r.status === 401 && path !== 'me') window.dispatchEvent(new Event('expired'))
+  const result = await r.json()
+  if (!r.ok) throw Object.assign(Error(result.message || 'Không thể tải dữ liệu.'), { status: r.status })
+  return result
+}
+export const date = (t: number) =>
+  new Date(t).toLocaleString('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    dateStyle: 'short',
+    timeStyle: 'short',
+  })
+export function useAction() {
+  const [busy, set] = useState(false),
+    [error, err] = useState('')
+  async function run(fn: () => Promise<void>) {
+    if (busy) return
+    set(true)
+    err('')
+    try {
+      await fn()
+    } catch (e) {
+      err((e as Error).message)
+    } finally {
+      set(false)
+    }
+  }
+  return { busy, run, clearError: () => err(''), error: error && <p role="alert">{error}</p> }
+}
+export function Brand() {
+  return (
+    <Link className="brand" to="/">
+      <i>
+        <Terminal size={22} strokeWidth={2.8} />
+      </i>
+      <strong>
+        Mini<span>Judge</span>
+      </strong>
+    </Link>
+  )
+}
+const variants = cva('button', {
+  variants: { variant: { default: 'primary', outline: 'outlineButton', ghost: 'ghost' } },
+  defaultVariants: { variant: 'default' },
+})
+export function Button({
+  variant,
+  className,
+  ...props
+}: ComponentProps<'button'> & { variant?: 'default' | 'outline' | 'ghost' }) {
+  return <button className={variants({ variant, className })} {...props} />
+}
+export function Badge({ value }: { value: string }) {
+  return (
+    <span className="badge" data-value={value}>
+      {labels[value] || value}
+    </span>
+  )
+}
+export function Modal({
+  title,
+  children,
+  close,
+}: {
+  title: string
+  children: ReactNode
+  close: () => void
+}) {
+  return (
+    <Dialog.Root
+      open
+      onOpenChange={(v) => {
+        if (!v) close()
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Overlay className="shade" />
+        <Dialog.Content className="dialog panel" aria-describedby={undefined}>
+          <div className="row between">
+            <Dialog.Title>{title}</Dialog.Title>
+            <Dialog.Close aria-label="Đóng">
+              <X />
+            </Dialog.Close>
+          </div>
+          {children}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}
+export function Heading({
+  title,
+  hint,
+  children,
+}: {
+  title: string
+  hint?: string
+  children?: ReactNode
+}) {
+  return (
+    <div className="row between heading">
+      <div>
+        <h1>{title}</h1>
+        {hint && <p>{hint}</p>}
+      </div>
+      <div className="row">{children}</div>
+    </div>
+  )
+}
+export function Empty({ children }: { children: ReactNode }) {
+  return (
+    <div className="empty">
+      <Inbox size={30} />
+      {children}
+    </div>
+  )
+}
+export function Missing() {
+  return (
+    <Empty>
+      Không tìm thấy nội dung hoặc bạn chưa được cấp quyền.<Link to="/">Về tổng quan</Link>
+    </Empty>
+  )
+}
+export function Grid<T>({
+  items,
+  columns,
+  className = '',
+  render,
+  search,
+  filters = {},
+  action,
+  empty = 'Chưa có dữ liệu.',
+  extra,
+}: {
+  items: T[]
+  className?: string
+  columns: string[]
+  render: (v: T) => ReactNode[]
+  search?: (v: T) => string
+  filters?: Record<string, (v: T) => string>
+  action?: (v: T) => void
+  empty?: string
+  extra?: ReactNode
+}) {
+  const [params, set] = useSearchParams()
+  function change(k: string, v: string) {
+    const p = new URLSearchParams(params)
+    p.delete('page')
+    if (v) p.set(k, v)
+    else p.delete(k)
+    set(p, { replace: true })
+  }
+  const [term, query] = useState(params.get('q') || '')
+  const [debounced, delay] = useState(term)
+  useEffect(() => {
+    const id = setTimeout(() => delay(term), 180)
+    return () => clearTimeout(id)
+  }, [term])
+  const rows = items.filter(
+    (x) =>
+      (!search || search(x).toLowerCase().includes(debounced.toLowerCase())) &&
+      Object.entries(filters).every(([k, f]) => !params.get(k) || params.get(k) === f(x)),
+  )
+  const pages = Math.max(1, Math.ceil(rows.length / 12)),
+    page = Math.min(pages, Math.max(1, Number(params.get('page')) || 1))
+  return (
+    <div className={'panel gridbox ' + className}>
+      {(search || extra || Object.keys(filters).length > 0) && (
+        <div className="row tools">
+          {search && (
+            <label className="search">
+              <Search />
+              <input
+                type="search"
+                aria-label="Tìm kiếm"
+                placeholder="Tìm kiếm"
+                value={term}
+                onChange={(e) => {
+                  query(e.target.value)
+                  change('q', e.target.value)
+                }}
+              />
+            </label>
+          )}
+          {Object.entries(filters).map(([k, f]) => (
+            <select
+              aria-label={k}
+              key={k}
+              value={params.get(k) || ''}
+              onChange={(e) => change(k, e.target.value)}
+            >
+              <option value="">{k}</option>
+              {[...new Set(items.map(f))].filter(Boolean).map((v) => (
+                <option key={v} value={v}>
+                  {labels[v] || v}
+                </option>
+              ))}
+            </select>
+          ))}
+          {extra}
+        </div>
+      )}
+      {rows.length ? (
+        <div className="overflow-auto">
+          <table>
+            <thead>
+              <tr>
+                {columns.map((v, i) => (
+                  <th key={i}>{v}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.slice((page - 1) * 12, page * 12).map((v, i) => (
+                <tr key={i} className={action ? 'clickable' : ''} onClick={() => action?.(v)}>
+                  {render(v).map((cell, k) => (
+                    <td key={k}>{cell}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <Empty>
+          {items.length ? (
+            <>
+              Không có kết quả phù hợp.
+              <button
+                onClick={() => {
+                  set({})
+                  query('')
+                }}
+              >
+                Xóa bộ lọc
+              </button>
+            </>
+          ) : (
+            empty
+          )}
+        </Empty>
+      )}
+      {pages > 1 && (
+        <div className="row tools">
+          <button
+            aria-label="Trước"
+            disabled={page === 1}
+            onClick={() => change('page', String(page - 1))}
+          >
+            <ChevronLeft />
+          </button>
+          {page} / {pages}
+          <button
+            aria-label="Sau"
+            disabled={page === pages}
+            onClick={() => change('page', String(page + 1))}
+          >
+            <ChevronRight />
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}

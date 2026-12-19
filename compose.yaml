@@ -1,0 +1,48 @@
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: judge
+      POSTGRES_DB: judge
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d judge']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  app:
+    build:
+      context: .
+      args:
+        VITE_LOCAL_DEMO: ${LOCAL_DEMO:-false}
+    user: node
+    environment:
+      DATABASE_URL: postgres://postgres:judge@postgres/judge
+      ORIGIN: http://localhost:${APP_PORT:-3000}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-MiniJudge@123}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:${APP_PORT:-3000}:3000'
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  worker:
+    build: .
+    command: npm run worker
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://postgres:judge@postgres/judge
+      CPP_IMAGE: ${CPP_IMAGE:?Run npm run prepare-images}
+      PY_IMAGE: ${PY_IMAGE:?Run npm run prepare-images}
+    depends_on:
+      app:
+        condition: service_healthy
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+volumes:
+  database:
