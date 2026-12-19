@@ -12,6 +12,7 @@ services:
       timeout: 3s
       retries: 20
   app:
+    networks: [default, suggestions]
     build:
       context: .
       args:
@@ -20,8 +21,11 @@ services:
     environment:
       DATABASE_URL: postgres://postgres:judge@postgres/judge
       ORIGIN: http://localhost:${APP_PORT:-3000}
+      LSP_URL: http://lsp:3100
       DEMO_PASSWORD: ${DEMO_PASSWORD:-MiniJudge@123}
     depends_on:
+      lsp:
+        condition: service_started
       postgres:
         condition: service_healthy
     ports:
@@ -31,6 +35,19 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+  lsp:
+    build:
+      context: .
+      target: lsp
+    networks: [suggestions]
+    init: true
+    read_only: true
+    tmpfs: [/tmp:size=512m]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 3072m
+    pids_limit: 384
+    restart: unless-stopped
   worker:
     build: .
     command: npm run worker
@@ -38,11 +55,15 @@ services:
     environment:
       DATABASE_URL: postgres://postgres:judge@postgres/judge
       CPP_IMAGE: ${CPP_IMAGE:?Run npm run prepare-images}
+      TOOLS_IMAGE: ${TOOLS_IMAGE:?Run npm run prepare-images}
       PY_IMAGE: ${PY_IMAGE:?Run npm run prepare-images}
     depends_on:
       app:
         condition: service_healthy
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+networks:
+  suggestions:
+    internal: true
 volumes:
   database:

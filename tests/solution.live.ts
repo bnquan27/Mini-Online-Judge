@@ -3,35 +3,37 @@ import { randomUUID } from 'node:crypto'
 import type { Problem } from '../src/shared/model'
 
 const origin = process.env.ORIGIN || 'http://localhost:3010'
-const py = `class Solution:
-    calls = 0
-    def twoSum(self, nums: list[int], target: int) -> list[int]:
-        self.calls += 1
-        assert self.calls == 1
-        print("debug")
-        seen = {}
-        for i, n in enumerate(nums):
-            if target-n in seen:
-                return [i,seen[target-n]]
-            seen[n] = i`
-const cpp = `class Solution {
-    int calls = 0;
-public:
-    vector<int> twoSum(vector<int>& nums, int target) {
-        assert(++calls == 1);
-        cout << "debug";
-        printf("debug");
-        unordered_map<int,int> seen;
-        for(int i=0;i<nums.size();i++){
-            if(seen.count(target-nums[i]))return {i,seen[target-nums[i]]};
-            seen[nums[i]]=i;
+const py = `n, target = map(int, input().split())
+seen = {}
+for i, x in enumerate(map(int, input().split())):
+    if target - x in seen:
+        print(seen[target - x], i)
+        break
+    seen[x] = i`
+const cpp = `#include <iostream>
+#include <map>
+using namespace std;
+int main() {
+    int n, target, x;
+    cin >> n >> target;
+    map<int, int> seen;
+    for (int i = 0; i < n; i++) {
+        cin >> x;
+        if (seen.count(target - x)) {
+            cout << seen[target - x] << " " << i;
+            return 0;
         }
-        return {};
+        seen[x] = i;
     }
-};`
+}`
 let student: APIRequestContext, p: Problem
 async function post(client: APIRequestContext, path: string, data: object) {
-  const res = await client.post('/api/' + path, { data, headers: { origin } })
+  const send = () => client.post('/api/' + path, { data, headers: { origin } })
+  let res = await send()
+  if (res.status() === 429 && path.endsWith('/submissions')) {
+    await new Promise((resolve) => setTimeout(resolve, 61000))
+    res = await send()
+  }
   await expect(res).toBeOK()
   return res.json()
 }
@@ -49,31 +51,35 @@ test.beforeAll(async ({ playwright }) => {
 })
 test.afterAll(async () => student.dispose())
 async function judge(source: string, language = 'py', input?: string, client = student, pid = p.id) {
-  const { id } = await post(
-    client,
-    'problems/' + pid + (input === undefined ? '/submissions' : '/run'),
-    { source, language, input, request: randomUUID() },
-  )
+  const { id } = await post(client, 'problems/' + pid + (input === undefined ? '/submissions' : '/run'), {
+    source,
+    language,
+    input,
+    request: randomUUID(),
+  })
   const get = async () => (await client.get('/api/submissions/' + id)).json()
   await expect.poll(async () => (await get()).status, { timeout: 45000 }).toBe('DONE')
   return get()
 }
-test('Solution · IDE sinh mẫu theo ngôn ngữ', async ({ page }) => {
-  await login(page.request, 'student')
+test('Two Sum · IDE trống cho cả hai ngôn ngữ', async ({ page }) => {
+  await page.context().addCookies((await student.storageState()).cookies)
   await page.goto('/problems/' + p.id)
-  const editor = page.locator('.monaco-editor .view-lines').first()
-  await expect(editor).toContainText('vector<int> twoSum(vector<int>& nums, int target)')
-  await page.getByLabel('Ngôn ngữ').selectOption('py')
-  await expect(editor).toContainText('def twoSum(self, nums: list[int], target: int) -> list[int]:')
+  await expect(page.locator('article')).toContainText('4 9')
+  await expect(page.locator('article')).not.toContainText('Solution')
+  expect([p.cpp, p.py]).toEqual(['', ''])
+  for (const l of ['cpp', 'py']) {
+    await page.getByLabel('Ngôn ngữ').selectOption(l)
+    await expect(page.locator('.view-line')).toHaveText([''])
+  }
 })
 for (const [language, source] of [
   ['cpp', cpp],
   ['py', py],
 ]) {
-  test('Solution · ' + language + ' tạo instance mới và nhận cặp đảo thứ tự', async () => {
+  test('Two Sum · ' + language + ' đọc stdin và ghi stdout', async () => {
     const job = await judge(source, language)
     expect(job.verdict, JSON.stringify(job.results)).toBe('AC')
-    expect(job.results[0].stdout.trim()).toBe('[1,0]')
+    expect(job.results[0].stdout.trim()).toBe('0 1')
     expect(job.results.find((r: { hidden: boolean }) => r.hidden)).toMatchObject({
       hidden: true,
       verdict: 'AC',
@@ -81,51 +87,40 @@ for (const [language, source] of [
     expect(job.source).toBe(source)
   })
 }
-test('Solution · chạy dữ liệu tùy chỉnh', async () => {
-  const job = await judge(py, 'py', '[0,-2,9,4]\n2')
-  expect(job.results[0].stdout.trim()).toBe('[3,1]')
+test('Two Sum · chạy dữ liệu tùy chỉnh', async () => {
+  const job = await judge(py, 'py', '4 2\n0 -2 9 4')
+  expect(job.results[0].stdout.trim()).toBe('1 3')
 })
-test('Solution · từ chối sai kiểu đầu vào', async () => {
-  const res = await student.post('/api/problems/' + p.id + '/run', {
-    data: { source: py, language: 'py', input: '[3,3]\n[6]', request: randomUUID() },
-    headers: { origin },
+test('Two Sum · từ chối chỉ số trùng', async () => {
+  expect((await judge('print(0,0)')).verdict).toBe('WA')
+})
+
+const nodeSum =
+  "const [a,b] = require('node:fs').readFileSync(0,'utf8').trim().split(/\\s+/).map(Number); console.log(a+b)"
+for (const [language, source] of [
+  ['c', '#include <stdio.h>\nint main(){int a,b; scanf("%d%d",&a,&b); printf("%d",a+b);}'],
+  [
+    'rs',
+    'fn main(){let mut line=String::new();std::io::stdin().read_line(&mut line).unwrap();println!("{}",line.split_whitespace().map(|n| n.parse::<i32>().unwrap()).sum::<i32>());}',
+  ],
+  ['go', 'package main\nimport "fmt"\nfunc main(){var a,b int;fmt.Scan(&a,&b);fmt.Println(a+b)}'],
+  [
+    'cs',
+    'using System; var s=Console.ReadLine().Split(); Console.WriteLine(int.Parse(s[0])+int.Parse(s[1]));',
+  ],
+  [
+    'java',
+    'import java.util.Scanner; public class Main { public static void main(String[] args){Scanner s=new Scanner(System.in); System.out.println(s.nextInt()+s.nextInt());}}',
+  ],
+  ['js', nodeSum],
+  ['ts', nodeSum.replace('[a,b]', '[a,b]: number[]')],
+]) {
+  test('Compiler · ' + language + ' đọc stdin và vượt qua test ẩn', async () => {
+    test.setTimeout(120000)
+    const { problems } = await (await student.get('/api/data')).json()
+    const sum = problems.find((x: Problem) => x.slug === 'tong-hai-so')
+    const job = await judge(source, language, undefined, student, sum.id)
+    expect(job.verdict, JSON.stringify(job)).toBe('AC')
+    expect(job.results.some((r: { hidden: boolean }) => r.hidden)).toBe(true)
   })
-  expect(res.status()).toBe(400)
-})
-test('Solution · trả về trùng chỉ số bị chấm sai', async () => {
-  expect(
-    (await judge('class Solution:\n    def twoSum(self, nums, target): return [0,0]')).verdict,
-  ).toBe('WA')
-})
-test('Solution · giảng viên cấu hình phương thức khác và chấm số nguyên', async ({ page }) => {
-  await login(page.request, 'teacher')
-  await page.goto('/teacher/problems/new')
-  await page.getByLabel('Tên đề').fill('Test ' + randomUUID())
-  await page.getByLabel('Cách chấm').selectOption('solution')
-  await page.getByRole('button', { name: 'Dùng mẫu Two Sum' }).click()
-  await page.getByLabel('Tên phương thức').fill('total')
-  await page.getByLabel('Kiểu trả về').selectOption('int')
-  await page.getByRole('button', { name: 'Xóa tham số 2' }).click()
-  await page.getByRole('button', { name: 'Thêm test' }).click()
-  await page.getByLabel('Input', { exact: true }).fill('[1,2,3]')
-  const output = page.getByRole('textbox', { name: 'Output' })
-  await output.fill('[6]')
-  await page.getByText('Lưu nháp').click()
-  await expect(page.getByText(/Output test 1 phải/)).toBeVisible()
-  await output.fill('6')
-  await page.getByText('Lưu nháp').click()
-  await expect(page).toHaveURL(/problems\/\d+\/edit/)
-  await page.reload()
-  await expect(page.getByLabel('Mã mẫu Python')).toHaveValue(
-    /def total\(self, nums: list\[int\]\) -> int:/,
-  )
-  const id = Number(page.url().split('/').at(-2))
-  const job = await judge(
-    'class Solution:\n    def total(self, nums): return sum(nums)',
-    'py',
-    undefined,
-    page.request,
-    id,
-  )
-  expect(job.verdict).toBe('AC')
-})
+}

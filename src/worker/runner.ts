@@ -1,3 +1,5 @@
+import { toolchains } from './toolchains'
+import { multiplier } from '../shared/languages'
 import { normalized } from '../shared/solution'
 import { program, testInput } from './solution'
 import Docker from 'dockerode'
@@ -7,10 +9,13 @@ import type { Job, Result } from '../shared/model'
 import type { Query } from '../server/db'
 import { progress, finish, matches } from './queue'
 const docker = new Docker()
+const submissionLabel = (id: number) => (process.env.JUDGE_NAMESPACE || '') + String(id)
 export async function cleanup(id: number) {
   for (const c of await docker.listContainers({
     all: true,
-    filters: JSON.stringify({ label: ['oj.submission=' + id] }),
+    filters: JSON.stringify({
+      label: ['oj.submission=' + submissionLabel(id)],
+    }),
   }))
     await docker
       .getContainer(c.Id)
@@ -18,15 +23,22 @@ export async function cleanup(id: number) {
       .catch(() => {})
 }
 async function create(j: Job) {
-  const Image = process.env[j.language === 'cpp' ? 'CPP_IMAGE' : 'PY_IMAGE']
-  if (!Image || !/@sha256:[a-f0-9]{64}$/.test(Image)) throw Error('Pin runner image')
+  const Image =
+    j.language === 'cpp' || j.language === 'c'
+      ? process.env.CPP_IMAGE
+      : j.language === 'py'
+        ? process.env.PY_IMAGE
+        : process.env.TOOLS_IMAGE
+  if (!Image || !/^(?:[^@]+@)?sha256:[a-f0-9]{64}$/.test(Image)) throw Error('Pin runner image')
+  const files = j.language === 'cs' ? 256 : 64
   const Memory = j.snapshot.memory * 1048576
   const c = await docker.createContainer({
     Image,
     User: '65534:65534',
+    Env: j.language === 'cs' ? ['DOTNET_EnableWriteXorExecute=0'] : [],
     WorkingDir: '/tmp',
     Cmd: ['sleep', '600'],
-    Labels: { 'oj.submission': String(j.id) },
+    Labels: { 'oj.submission': submissionLabel(j.id) },
     HostConfig: {
       NetworkMode: 'none',
       ReadonlyRootfs: true,
@@ -38,7 +50,7 @@ async function create(j: Job) {
       MemorySwap: Memory,
       Tmpfs: { '/tmp': 'rw,exec,nosuid,nodev,size=64m,mode=1777' },
       Ulimits: [
-        { Name: 'nofile', Soft: 64, Hard: 64 },
+        { Name: 'nofile', Soft: files, Hard: files },
         { Name: 'fsize', Soft: 16777216, Hard: 16777216 },
       ],
     },
@@ -47,7 +59,12 @@ async function create(j: Job) {
   return c
 }
 async function execute(c: Docker.Container, cmd: string[], limit: number) {
-  const e = await c.exec({ Cmd: cmd, AttachStdout: true, AttachStderr: true, Tty: false })
+  const e = await c.exec({
+    Cmd: cmd,
+    AttachStdout: true,
+    AttachStderr: true,
+    Tty: false,
+  })
   const stream = await e.start({ hijack: true, stdin: false })
   let size = 0,
     overflow = false,
@@ -97,6 +114,7 @@ const encode = (s: string) => Buffer.from(s).toString('base64')
 export async function grade(q: Query, j: Job) {
   const p = j.snapshot,
     cpp = j.language === 'cpp',
+    tool = toolchains[j.language],
     results: Result[] = []
   const start = Date.now()
   let c: Docker.Container | undefined
@@ -105,7 +123,7 @@ export async function grade(q: Query, j: Job) {
     for (const [i, t] of order) {
       if (Date.now() - start > 300000) throw Error('Job budget exceeded')
       if (!c) {
-        await progress(q, j, cpp ? 'Đang biên dịch' : 'Đang chuẩn bị', results)
+        await progress(q, j, tool.build ? 'Đang biên dịch' : 'Đang chuẩn bị', results)
         c = await create(j)
         const build = await execute(
           c,
@@ -114,18 +132,25 @@ export async function grade(q: Query, j: Job) {
             '-c',
             'echo ' +
               encode(p.solution ? program(p.solution, j.source, cpp) : j.source) +
-              ' | base64 -d > main.' +
-              (cpp ? 'cpp && timeout -k 1 15 g++ -O2 -std=c++17 main.cpp -o main' : 'py'),
+              ' | base64 -d > ' +
+              tool.file +
+              (tool.build ? ' && timeout -k 1 15 ' + tool.build : ''),
           ],
           18000,
         )
         if (build.code || build.overflow || build.timeout || build.oom) {
-          if (!cpp) throw Error('Unable to prepare Python')
-          return await finish(q, j, [], 'CE', build.stderr.slice(0, 4096) || 'Vượt giới hạn biên dịch')
+          if (!tool.build) throw Error('Unable to prepare source')
+          return await finish(
+            q,
+            j,
+            [],
+            'CE',
+            (build.stderr || build.stdout).slice(0, 4096) || 'Vượt giới hạn biên dịch',
+          )
         }
       }
       await progress(q, j, 'Đang chấm test ' + (results.length + 1) + ' / ' + p.tests.length, results)
-      const limit = p.time * (cpp ? 1 : 3)
+      const limit = p.time * multiplier(j.language)
       const before = performance.now()
       const run = await execute(
         c,
@@ -137,7 +162,7 @@ export async function grade(q: Query, j: Job) {
             ' | base64 -d | timeout -k 0.2 ' +
             limit / 1000 +
             ' ' +
-            (cpp ? './main' : 'python3 -I -B main.py'),
+            tool.run,
         ],
         limit,
       )
@@ -159,9 +184,8 @@ export async function grade(q: Query, j: Job) {
       const killed = run.timeout || run.overflow || run.oom
       const kb = killed
         ? undefined
-        : Math.ceil(
-            Number((await execute(c, ['cat', '/sys/fs/cgroup/memory.peak'], 500)).stdout) / 1024,
-          ) || undefined
+        : Math.ceil(Number((await execute(c, ['cat', '/sys/fs/cgroup/memory.peak'], 500)).stdout) / 1024) ||
+          undefined
       results.push(
         t.sample
           ? {

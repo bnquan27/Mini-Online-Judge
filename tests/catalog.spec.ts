@@ -67,6 +67,90 @@ async function createProblem(page: Page, title: string) {
   await page.getByLabel('Tên đề', { exact: true }).fill(title)
 }
 
+async function rejectLanguage(page: Page, pid: number, language: string, aid?: number) {
+  for (const route of ['run', 'submissions']) {
+    const response = await page.request.post('/api/problems/' + pid + '/' + route, {
+      headers: { origin: new URL(page.url()).origin },
+      data: { language, aid, source: 'print(2)', request: randomUUID() },
+    })
+    expect(response.status()).toBe(400)
+    expect((await response.json()).message).toContain('ngôn ngữ')
+  }
+}
+
+test('Đề mới · chỉ Python, không có lớp hoặc mã mẫu bắt buộc', async ({ page, context }) => {
+  await createProblem(page, name('Chỉ Python'))
+  await expect(page.getByText(/Phương thức của Solution/)).toHaveCount(0)
+  await page.getByLabel('Ngôn ngữ cho phép').selectOption('py')
+  await expect(page.getByLabel(/Mã mẫu Python/)).toHaveValue('')
+  await expect(page.getByLabel(/Mã mẫu C\+\+/)).toHaveCount(0)
+  await page.getByLabel('Nội dung Markdown').fill('In số 2')
+  for (let i = 0; i < 2; i++) {
+    await page.getByRole('button', { name: 'Thêm test' }).click()
+    await page.getByRole('textbox', { name: 'Output' }).nth(i).fill('2')
+  }
+  await page.getByRole('button', { name: 'Công khai', exact: true }).click()
+  await expect(page).toHaveURL(/problems\/\d+\/edit$/)
+  const pid = Number(page.url().split('/').at(-2))
+  const bad = await page.request.post('/api/assignments', {
+    headers: { origin: new URL(page.url()).origin },
+    data: {
+      ...initialAssignment,
+      title: name('Sai ngôn ngữ'),
+      items: [{ pid, max: 10, language: 'cpp' }],
+    },
+  })
+  expect(bad.status()).toBe(400)
+  await asStudent(context)
+  await page.goto('/problems/' + pid)
+  await expect(page.getByLabel('Ngôn ngữ')).toBeDisabled()
+  await expect(page.getByLabel('Ngôn ngữ')).toHaveValue('py')
+  await expect(page.locator('.view-line')).toHaveText([''])
+  await rejectLanguage(page, pid, 'cpp')
+  await page.locator('.view-lines').first().click()
+  await page.keyboard.insertText('print(2)')
+  await expect(page.getByRole('button', { name: 'Nộp bài' })).toBeEnabled()
+})
+
+test('Giao bài · chỉ định riêng C++ và Python theo từng đề, giữ quyền chọn khi luyện tập', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/teacher/assignments')
+  const prefix = name('Chọn ngôn ngữ')
+  const p = await seedProblem(page, prefix + ' A', 'PUBLIC')
+  const q = await seedProblem(page, prefix + ' B')
+  await page.goto('/teacher/assignments/new')
+  await page.getByLabel('Tên bài thực hành').fill(prefix)
+  await page.getByLabel('Mở lúc').fill(localTime(Date.now() - day))
+  await page.getByLabel('Hạn nộp').fill(localTime(Date.now() + day))
+  await page.getByPlaceholder('Tìm đề đã xuất bản').fill(prefix)
+  for (const [problem, language] of [
+    [p, 'cpp'],
+    [q, 'py'],
+  ] as const) {
+    await page.getByRole('button', { name: problem.title, exact: true }).click()
+    await page.getByLabel('Ngôn ngữ cho ' + problem.title).selectOption(language)
+  }
+  await page.getByRole('button', { name: 'Giao bài', exact: true }).click()
+  await expect(page).toHaveURL(/assignments\/\d+$/)
+  const aid = Number(page.url().split('/').at(-1))
+  await asStudent(context)
+  await page.goto('/assignments/' + aid)
+  await expect(page.getByRole('row').filter({ hasText: p.title })).toContainText('C++')
+  for (const [problem, language] of [
+    [p, 'cpp'],
+    [q, 'py'],
+  ] as const) {
+    await page.goto('/assignments/' + aid + '/problems/' + problem.id)
+    await expect(page.getByLabel('Ngôn ngữ')).toHaveValue(language)
+    await expect(page.getByLabel('Ngôn ngữ')).toBeDisabled()
+    await rejectLanguage(page, problem.id, language === 'cpp' ? 'py' : 'cpp', aid)
+  }
+  await page.goto('/problems/' + p.id)
+  await expect(page.getByLabel('Ngôn ngữ')).toBeEnabled()
+})
+
 test('PROBLEM-01 · save a draft and find it by code, status, and difficulty', async ({ page }) => {
   const title = name('Bài tập nháp')
   const code = 'draft-' + randomUUID()
@@ -75,7 +159,7 @@ test('PROBLEM-01 · save a draft and find it by code, status, and difficulty', a
   await page.getByLabel('Độ khó').selectOption('Khó')
   await page.getByLabel('Thời gian (ms)').fill('1500')
   await page.getByLabel('Bộ nhớ (MB)').fill('128')
-  await page.getByRole('checkbox', { name: 'C++', exact: true }).uncheck()
+  await page.getByLabel('Ngôn ngữ cho phép').selectOption('py')
   await page.getByRole('button', { name: 'Lưu nháp' }).click()
   await expect(page).toHaveURL(/\/teacher\/problems\/\d+\/edit$/)
   await page.getByRole('link', { name: 'Ngân hàng đề', exact: true }).click()
@@ -92,7 +176,7 @@ test('PROBLEM-01 · save a draft and find it by code, status, and difficulty', a
   await expect(page.getByLabel('Mã đề')).toHaveValue(code)
   await expect(page.getByLabel('Thời gian (ms)')).toHaveValue('1500')
   await expect(page.getByLabel('Bộ nhớ (MB)')).toHaveValue('128')
-  await expect(page.getByRole('checkbox', { name: 'C++', exact: true })).not.toBeChecked()
+  await expect(page.getByLabel('Ngôn ngữ cho phép')).toHaveValue('py')
 })
 
 test('TEST-01 · edit test cases and require positive weights before publishing', async ({

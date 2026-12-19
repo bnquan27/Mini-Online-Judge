@@ -1,19 +1,58 @@
-import { argumentsFor, normalized, templates } from '../shared/solution'
+import { argumentsFor, type Signature } from '../shared/solution'
 import { createHmac } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import { isDeepStrictEqual as equal } from 'node:util'
-import type { Query } from './db'
-import { published, chosen, type Assignment, type Problem, type User, type Job } from '../shared/model'
-export function check(
-  ok: unknown,
-  message = 'Bạn không có quyền truy cập.',
-  statusCode = 403,
-): asserts ok {
+import { twoSumStatement, type Query } from './db'
+import {
+  initialProblem,
+  published,
+  chosen,
+  type Assignment,
+  type Problem,
+  type User,
+  type Job,
+} from '../shared/model'
+export function check(ok: unknown, message = 'Bạn không có quyền truy cập.', statusCode = 403): asserts ok {
   if (!ok) throw Object.assign(new Error(message), { statusCode })
+}
+function standardProblem({ solution, ...p }: Problem & { solution?: Signature }): Problem {
+  if (!solution) return p
+  const blank = { ...p, cpp: '', py: '' }
+  if (
+    p.slug === 'two-sum' &&
+    solution.method === 'twoSum' &&
+    p.statement.startsWith('Cho mảng số nguyên `nums`')
+  ) {
+    return {
+      ...blank,
+      statement: twoSumStatement,
+      tests: p.tests.map((t) => {
+        const args = argumentsFor(solution, t.input)
+        if (!args || !Array.isArray(args[0])) return t
+        const [nums, target] = args
+        if (!Array.isArray(JSON.parse(t.expected))) return t
+        return {
+          ...t,
+          input: nums.length + ' ' + target + '\n' + nums.join(' '),
+          expected: JSON.parse(t.expected)
+            .sort((a: number, b: number) => a - b)
+            .join(' '),
+        }
+      }),
+    }
+  }
+  return {
+    ...blank,
+    statement:
+      p.statement +
+      '\n\nĐọc từng dòng theo thứ tự ' +
+      solution.params.map((x) => x.name).join(', ') +
+      '. In kết quả theo định dạng trong ví dụ.',
+  }
 }
 export async function catalog(q: Query) {
   const problems = (await q<{ id: number; data: Problem }>(sql`select * from problems order by id`)).map(
-    (r) => ({ ...r.data, id: r.id }),
+    (r) => standardProblem({ ...initialProblem, ...r.data, id: r.id }),
   )
   const assignments = (
     await q<{ id: number; data: Assignment }>(sql`select * from assignments order by id desc`)
@@ -24,21 +63,16 @@ export async function saveProblem(q: Query, p: Problem) {
   const { problems, assignments } = await catalog(q)
   const old = problems.find((x) => x.id === p.id)
   check(!p.id || old)
-  if (p.solution) {
-    Object.assign(p, templates(p.solution))
-    for (const [i, t] of p.tests.entries()) {
-      check(
-        argumentsFor(p.solution, t.input),
-        'Test ' + (i + 1) + ' cần mỗi tham số trên một dòng, đúng kiểu đã khai báo.',
-        400,
-      )
-      check(
-        normalized(p.solution, t.expected) !== undefined,
-        'Output test ' + (i + 1) + ' phải có kiểu ' + p.solution.returns + '.',
-        400,
-      )
-    }
-  }
+  if (old)
+    check(
+      !assignments.some(
+        (a) =>
+          a.status !== 'ARCHIVED' &&
+          a.items.some((i) => i.pid === p.id && i.language && !p.languages.includes(i.language)),
+      ),
+      'Ngôn ngữ này đang được chỉ định trong bài thực hành.',
+      400,
+    )
   if (p.status !== 'DRAFT') {
     check(
       p.statement.trim() &&
@@ -50,19 +84,13 @@ export async function saveProblem(q: Query, p: Problem) {
     )
   }
   if (old) {
-    check(
-      p.status !== 'DRAFT' || old.status === 'DRAFT',
-      'Không thể chuyển đề đã xuất bản về nháp.',
-      400,
-    )
+    check(p.status !== 'DRAFT' || old.status === 'DRAFT', 'Không thể chuyển đề đã xuất bản về nháp.', 400)
     check(old.status !== 'ARCHIVED' || p.status === 'PRIVATE', 'Khôi phục đề về riêng tư trước.', 400)
     if (p.status === 'ARCHIVED')
       check(
         !assignments.some(
           (a) =>
-            a.status === 'ASSIGNED' &&
-            Date.now() < (a.end || a.due) &&
-            a.items.some((i) => i.pid === p.id),
+            a.status === 'ASSIGNED' && Date.now() < (a.end || a.due) && a.items.some((i) => i.pid === p.id),
         ),
         'Đề thuộc bài thực hành chưa kết thúc.',
         400,
@@ -74,13 +102,11 @@ export async function saveProblem(q: Query, p: Problem) {
         )
       ).length
     ) {
-      for (const k of ['tests', 'time', 'memory', 'languages', 'exact', 'solution'] as const)
+      for (const k of ['tests', 'time', 'memory', 'languages', 'exact'] as const)
         check(equal(p[k], old[k]), 'Đề đã có bài tính điểm. Hãy nhân bản để đổi cấu hình chấm.', 400)
     }
     return (
-      await q(
-        sql`update problems set slug=${p.slug},data=${JSON.stringify(p)} where id=${p.id} returning id`,
-      )
+      await q(sql`update problems set slug=${p.slug},data=${JSON.stringify(p)} where id=${p.id} returning id`)
     )[0]
   }
   check(p.status !== 'ARCHIVED')
@@ -117,6 +143,13 @@ export async function saveAssignment(q: Query, a: Assignment) {
       'Chọn đề và kiểm tra thời gian mở, hạn nộp, hạn muộn.',
       400,
     )
+  check(
+    a.items.every(
+      ({ pid, language }) => !language || problems.find((p) => p.id === pid)?.languages.includes(language),
+    ),
+    'Ngôn ngữ chỉ định không được đề cho phép.',
+    400,
+  )
   check(
     new Set(a.items.map((i) => i.pid)).size === a.items.length &&
       a.items.every((i) =>
@@ -205,10 +238,7 @@ export async function data(q: Query, u: User) {
   for (const a of [undefined, ...assignments]) {
     if (
       a &&
-      (!a.rank ||
-        a.status === 'DRAFT' ||
-        !published(a) ||
-        Date.now() < (a.live ? a.open : a.end || a.due))
+      (!a.rank || a.status === 'DRAFT' || !published(a) || Date.now() < (a.live ? a.open : a.end || a.due))
     )
       continue
     const rows = users
@@ -226,11 +256,7 @@ export async function data(q: Query, u: User) {
         )
         const values =
           a && scores
-            ? [
-                scores.reduce((s, x) => s + x, 0),
-                scores.filter((x, k) => x === a.items[k].max).length,
-                0,
-              ]
+            ? [scores.reduce((s, x) => s + x, 0), scores.filter((x, k) => x === a.items[k].max).length, 0]
             : [
                 solved.length,
                 ...['Khó', 'Trung bình'].map((d) => solved.filter((p) => p.difficulty === d).length),
@@ -244,9 +270,7 @@ export async function data(q: Query, u: User) {
           : v.name
         return { name, self: v.id === u.id, values, rank: 0 }
       })
-      .sort(
-        (x, y) => y.values[0] - x.values[0] || y.values[1] - x.values[1] || y.values[2] - x.values[2],
-      )
+      .sort((x, y) => y.values[0] - x.values[0] || y.values[1] - x.values[1] || y.values[2] - x.values[2])
     rows.forEach((r, i) => {
       r.rank = i && equal(r.values, rows[i - 1].values) ? rows[i - 1].rank : i + 1
     })

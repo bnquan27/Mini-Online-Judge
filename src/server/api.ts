@@ -1,4 +1,4 @@
-import { argumentsFor } from '../shared/solution'
+import { languages } from '../shared/languages'
 import Fastify, { type FastifyRequest } from 'fastify'
 import cookie from '@fastify/cookie'
 import rate from '@fastify/rate-limit'
@@ -23,7 +23,7 @@ const password = z.string().min(8).max(128)
 const digest = (s = '') => createHash('sha256').update(s).digest('hex')
 const submission = z.object({
   request: z.uuid(),
-  language: z.enum(['cpp', 'py']),
+  language: z.enum(languages),
   source: z.string().min(1).max(65536),
   aid: z.int().positive().optional(),
   input: z.string().max(65536).optional(),
@@ -66,11 +66,46 @@ export async function api(db: DB, origin = process.env.ORIGIN || 'http://localho
     return user
   }
   app.get('/api/me', (req) => current(req, 'account'))
+  for (const prepare of [true, false])
+    app.post(
+      prepare ? '/api/completions/prepare' : '/api/completions',
+      {
+        bodyLimit: 512 * 1024,
+        config: {
+          rateLimit: { max: 180, timeWindow: 60000, keyGenerator: (req) => digest(req.cookies.sid) },
+        },
+      },
+      async (req) => {
+        const user = await current(req)
+        const body = prepare
+          ? { language: z.object({ language: z.enum(languages) }).parse(req.body).language, prepare: true }
+          : z
+              .object({
+                language: z.enum(languages),
+                source: z.string().max(65536),
+                line: z.int().nonnegative(),
+                character: z.int().nonnegative(),
+              })
+              .parse(req.body)
+        if ('source' in body && body.source !== undefined) {
+          const line = body.source.split('\n')[body.line]
+          check(line !== undefined && body.character <= line.length, 'Vị trí con trỏ không hợp lệ.', 400)
+        }
+        const url = process.env.LSP_URL
+        check(url, 'Chưa bật máy chủ ngôn ngữ.', 503)
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...body, uid: user.id }),
+          signal: AbortSignal.timeout(31000),
+        }).catch(() => null)
+        check(response?.ok, 'Máy chủ ngôn ngữ chưa sẵn sàng.', 503)
+        return response.json()
+      },
+    )
   for (const mode of ['login', 'register']) {
     app.post('/api/auth/' + mode, limited, async (req, res) => {
-      const { email, password: pw } = z
-        .object({ email: z.email().toLowerCase(), password })
-        .parse(req.body)
+      const { email, password: pw } = z.object({ email: z.email().toLowerCase(), password }).parse(req.body)
       if (mode === 'register') {
         const { code, name } = identity.parse(req.body)
         await q(
@@ -220,7 +255,7 @@ export async function api(db: DB, origin = process.env.ORIGIN || 'http://localho
           check(count.n < 10, 'Quá nhiều lượt nộp.', 429)
           const { problems, assignments } = await catalog(run)
           const p = problems.find((x) => x.id === Number(req.params.id))
-          check(p && p.status !== 'ARCHIVED' && p.languages.some((l) => l === b.language))
+          check(p && p.status !== 'ARCHIVED')
           const a = assignments.find((x) => x.id === b.aid)
           const item = a?.items.find((i) => i.pid === p.id)
           if (b.aid) {
@@ -228,6 +263,11 @@ export async function api(db: DB, origin = process.env.ORIGIN || 'http://localho
             check(created < (a.end || a.due), 'Đã hết hạn. Mã của bạn vẫn được giữ.', 400)
             check(!teacher(u))
           } else check(teacher(u) || p.status === 'PUBLIC')
+          check(
+            p.languages.includes(b.language) && (!item?.language || item.language === b.language),
+            'Hãy dùng ngôn ngữ giảng viên đã chỉ định.',
+            400,
+          )
           const late = !!a && created >= a.due
           if (kind === 'RUN') {
             const test =
@@ -235,12 +275,6 @@ export async function api(db: DB, origin = process.env.ORIGIN || 'http://localho
                 ? { input: b.input, expected: '', weight: 1, sample: true, custom: true }
                 : p.tests.filter((t) => t.sample)[b.sample ?? 0]
             check(test, 'Chọn mẫu hoặc nhập Input.', 400)
-            if (p.solution)
-              check(
-                argumentsFor(p.solution, test.input),
-                'Input cần mỗi tham số trên một dòng, đúng kiểu đã khai báo.',
-                400,
-              )
             p.tests = [test]
           } else {
             check(

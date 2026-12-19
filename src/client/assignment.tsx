@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Plus, GripVertical, Trash2, ArrowUp } from 'lucide-react'
-import { initialAssignment, phase, scoreText, type Assignment } from '../shared/model'
+import { lang, initialAssignment, phase, scoreText, type Assignment } from '../shared/model'
 import { api, Heading, Badge, Missing, useAction, useApp, Button } from './ui'
 import { useDirty, reorder } from './forms'
 export function AssignmentForm() {
@@ -85,7 +85,11 @@ export function AssignmentForm() {
               type="checkbox"
               disabled={locked}
               checked={!!a.end}
-              onChange={(e) => edit({ end: e.target.checked ? (a.due || Date.now()) + 86400000 : 0 })}
+              onChange={(e) =>
+                edit({
+                  end: e.target.checked ? (a.due || Date.now()) + 86400000 : 0,
+                })
+              }
             />
             Cho nộp muộn
           </label>
@@ -108,7 +112,14 @@ export function AssignmentForm() {
             <h2>Danh sách đề · {scoreText(total)} điểm</h2>
             <button
               disabled={!a.items.length}
-              onClick={() => edit({ items: a.items.map((i) => ({ ...i, max: 10 / a.items.length })) })}
+              onClick={() =>
+                edit({
+                  items: a.items.map((i) => ({
+                    ...i,
+                    max: 10 / a.items.length,
+                  })),
+                })
+              }
             >
               Chia đều 10 điểm
             </button>
@@ -130,13 +141,42 @@ export function AssignmentForm() {
                 <b className="grow">{p?.title}</b>
                 {p?.status === 'PUBLIC' && <Badge value="Đã công khai" />}
                 <label>
+                  Ngôn ngữ
+                  <select
+                    aria-label={'Ngôn ngữ cho ' + p?.title}
+                    disabled={p?.languages.length === 1}
+                    value={i.language || (p?.languages.length === 1 ? p.languages[0] : '')}
+                    onChange={(e) =>
+                      edit({
+                        items: a.items.map((x) =>
+                          x === i
+                            ? {
+                                ...x,
+                                language: p?.languages.find((l) => l === e.target.value),
+                              }
+                            : x,
+                        ),
+                      })
+                    }
+                  >
+                    {p?.languages.length !== 1 && <option value="">Sinh viên tự chọn</option>}
+                    {p?.languages.map((l) => (
+                      <option key={l} value={l}>
+                        {lang(l)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
                   Điểm tối đa
                   <input
                     type="number"
                     step="any"
                     value={i.max}
                     onChange={(e) =>
-                      edit({ items: a.items.map((x) => (x === i ? { ...x, max: +e.target.value } : x)) })
+                      edit({
+                        items: a.items.map((x) => (x === i ? { ...x, max: +e.target.value } : x)),
+                      })
                     }
                   />
                 </label>
@@ -169,10 +209,7 @@ export function AssignmentForm() {
                       p.title.toLowerCase().includes(query.toLowerCase()),
                   )
                   .map((p) => (
-                    <button
-                      key={p.id}
-                      onClick={() => edit({ items: [...a.items, { pid: p.id, max: 10 }] })}
-                    >
+                    <button key={p.id} onClick={() => edit({ items: [...a.items, { pid: p.id, max: 10 }] })}>
                       <Plus />
                       {p.title}
                     </button>
@@ -186,11 +223,7 @@ export function AssignmentForm() {
           {(Object.keys(bool) as (keyof typeof bool)[]).map((k) =>
             !a.rank && ['anonymous', 'live'].includes(k) ? null : (
               <label key={k}>
-                <input
-                  type="checkbox"
-                  checked={a[k]}
-                  onChange={(e) => edit({ [k]: e.target.checked })}
-                />
+                <input type="checkbox" checked={a[k]} onChange={(e) => edit({ [k]: e.target.checked })} />
                 {bool[k]}
               </label>
             ),

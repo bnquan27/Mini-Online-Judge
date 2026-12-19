@@ -1,3 +1,4 @@
+import { multiplier, servers, type Language } from '../shared/languages'
 import { useState, useEffect, useRef, type ReactNode } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import { PanelGroup, Panel, PanelResizeHandle, type ImperativePanelHandle } from 'react-resizable-panels'
@@ -95,8 +96,7 @@ function Results({ j }: { j: Detail }) {
             {j.results.filter((r) => r.verdict === 'AC').length} / {j.total} test đạt{' '}
             {j.score != null && (
               <b>
-                {scoreText(j.score)} / {scoreText(j.maximum)} điểm{' '}
-                {j.late && ' · Đã trừ ' + j.penalty + '%'}
+                {scoreText(j.score)} / {scoreText(j.maximum)} điểm {j.late && ' · Đã trừ ' + j.penalty + '%'}
               </b>
             )}
           </>
@@ -112,7 +112,7 @@ function Results({ j }: { j: Detail }) {
           <details key={r.index} open={j.kind === 'RUN' || r.verdict !== 'AC'}>
             <summary>
               #{r.index} · {r.verdict} · {r.ms} ms {r.kb ? ' · ' + r.kb + ' KB' : ''}{' '}
-              {r.verdict === 'TLE' && ' · Giới hạn ' + j.time * (j.language === 'py' ? 3 : 1) + ' ms'}
+              {r.verdict === 'TLE' && ' · Giới hạn ' + j.time * multiplier(j.language) + ' ms'}
             </summary>
             <div className="diff">
               {[r.input, r.expected, r.stdout].map((s, i) =>
@@ -175,7 +175,9 @@ function DetailView({ id, toggle }: { id: number; toggle: ReactNode }) {
               <button
                 onClick={() => {
                   if (confirm('Thay bản nháp bằng mã đã nộp?'))
-                    nav(path, { state: { source: j.source, language: j.language } })
+                    nav(path, {
+                      state: { source: j.source, language: j.language },
+                    })
                 }}
               >
                 Mở trong trình soạn thảo
@@ -205,22 +207,15 @@ export default function Workspace({ toggle }: { toggle: ReactNode }) {
       : !admin && p.status !== 'PUBLIC')
   )
     return <Missing />
-  return <Solve p={p} a={a} toggle={toggle} />
+  const required = a?.items.find((i) => i.pid === p.id)?.language
+  const languages = required ? [required] : p.languages
+  return <Solve key={[aid, pid, ...languages].join('.')} p={{ ...p, languages }} a={a} toggle={toggle} />
 }
 function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode }) {
   const { base, user, jobs, assignments, refresh, admin, offline } = useApp()
-  const key =
-    ['judge', user.id, a?.id || 0, p.id].join('.') +
-    (p.solution
-      ? '.' +
-        p.solution.method +
-        '.' +
-        p.solution.params.map((v) => v.name + ':' + v.type).join(',') +
-        '.' +
-        p.solution.returns
-      : '')
-  const restored = history.state?.usr
-  const [language, choose] = useState<'cpp' | 'py'>(
+  const key = ['judge', user.id, a?.id || 0, p.id].join('.')
+  const restored = p.languages.includes(history.state?.usr?.language) ? history.state.usr : undefined
+  const [language, choose] = useState<Language>(
     () => p.languages.find((l) => l === (restored?.language || localStorage[key])) || p.languages[0],
   )
   const draft = key + '.' + language
@@ -238,6 +233,16 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
     [index, select] = useState(0),
     [inputs, edit] = useState([...p.tests.filter((t) => t.sample).map((t) => t.input), ''])
   const samples = p.tests.filter((t) => t.sample)
+  const prefKey = 'judge.editor.' + user.id
+  const [vim, setVim] = useState(() => localStorage[prefKey + '.vim'] === 'true')
+  const [lsp, setLsp] = useState(() => localStorage[prefKey + '.lsp'] !== 'false' && !offline)
+  function preference(name: 'vim' | 'lsp', enabled: boolean) {
+    if (name === 'vim') setVim(enabled)
+    else setLsp(enabled)
+    try {
+      localStorage.setItem(prefKey + '.' + name, String(enabled))
+    } catch {}
+  }
   const original = samples[index]
   const checking = original?.input === inputs[index]
   const [settings, modal] = useState(false),
@@ -252,9 +257,7 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
   const { run, error, busy } = useAction()
   const mobile = width < 768
   const pending = busy || (!!jobId && !failure && (!job || ['PENDING', 'RUNNING'].includes(job.status)))
-  const remaining = a?.limit
-    ? a.limit - mine.filter((j) => j.verdict !== 'SYSTEM_ERROR').length
-    : Infinity
+  const remaining = a?.limit ? a.limit - mine.filter((j) => j.verdict !== 'SYSTEM_ERROR').length : Infinity
   const late = !!a && now >= a.due,
     closed = !!a && now >= (a.end || a.due)
   const associated = assignments.find(
@@ -271,7 +274,7 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
     }
   }, [code, draft, language])
   useEffect(() => {
-    if (restored) history.replaceState({ ...history.state, usr: null }, '')
+    if (history.state?.usr) history.replaceState({ ...history.state, usr: null }, '')
     const update = () => resize(innerWidth),
       timer = setInterval(() => tick(Date.now()), 1000)
     window.addEventListener('resize', update)
@@ -307,9 +310,11 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
         ...(submit ? {} : checking ? { sample: index } : { input: inputs[index] }),
       }
       const signature = path + JSON.stringify(body)
-      if (request.current.body !== signature)
-        request.current = { body: signature, id: crypto.randomUUID() }
-      const { id } = await api<{ id: number }>(path, { ...body, request: request.current.id })
+      if (request.current.body !== signature) request.current = { body: signature, id: crypto.randomUUID() }
+      const { id } = await api<{ id: number }>(path, {
+        ...body,
+        request: request.current.id,
+      })
       request.current.body = ''
       track(id)
       sessionStorage[key] = String(id)
@@ -360,7 +365,7 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
       <div className="scroll">
         {offline && (
           <p className="notice mb-4">
-            Chế độ xem thử · Chưa kết nối máy chấm. Cần chạy Docker Compose để chấm C++ và Python.
+            Chế độ xem thử · Chưa kết nối máy chấm. Cần chạy Docker Compose để chấm bài.
           </p>
         )}
         {!a && associated && !admin && (
@@ -390,9 +395,11 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
         <CodeXml />
         <select
           aria-label="Ngôn ngữ"
+          disabled={p.languages.length === 1}
+          title={p.languages.length === 1 ? 'Ngôn ngữ do giảng viên chỉ định' : 'Ngôn ngữ'}
           value={language}
           onChange={(e) => {
-            const l = e.target.value as 'cpp' | 'py'
+            const l = e.target.value as Language
             if (!saved && !confirm('Bản nháp chưa được lưu. Đổi ngôn ngữ sẽ mất mã hiện tại. Tiếp tục?'))
               return
             choose(l)
@@ -445,6 +452,8 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
         font={font}
         tab={tab}
         accessible={accessible}
+        vim={vim}
+        lsp={lsp}
       />
     </section>
   )
@@ -496,10 +505,7 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
                 )}
               </>
             )}
-            {(!job || busy) &&
-              !error &&
-              !failure &&
-              (pending ? 'Đang gửi…' : 'Chạy thử để xem kết quả.')}
+            {(!job || busy) && !error && !failure && (pending ? 'Đang gửi…' : 'Chạy thử để xem kết quả.')}
           </>
         ) : (
           <div className="stack">
@@ -635,6 +641,25 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
               <option>8</option>
             </select>
           </label>
+          <label>
+            <input type="checkbox" checked={vim} onChange={(e) => preference('vim', e.target.checked)} />
+            Chế độ Vim
+          </label>
+          <small>Di chuyển bằng h j k l, nhấn i để nhập, Esc để về Normal và v để chọn.</small>
+          <label>
+            <input
+              type="checkbox"
+              checked={lsp}
+              disabled={offline}
+              onChange={(e) => preference('lsp', e.target.checked)}
+            />
+            Gợi ý mã từ LSP
+          </label>
+          <small>
+            {offline
+              ? 'Cần chạy Docker để dùng máy chủ ngôn ngữ.'
+              : `Ctrl + Space để gợi ý. Bản nháp được gửi tới ${servers[language]} trên máy chủ Mini Judge.`}
+          </small>
           <label>
             <input type="checkbox" checked={accessible} onChange={(e) => access(e.target.checked)} />
             Hỗ trợ trình đọc màn hình

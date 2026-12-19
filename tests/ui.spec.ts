@@ -23,7 +23,7 @@ async function draft(page: Page) {
 test('EDITOR-01 · Chuyển giữa C++ và Python giữ bản nháp sau khi tải lại', async ({ page }) => {
   await draft(page)
   await page.getByLabel('Ngôn ngữ').selectOption('cpp')
-  await expect(page.locator('.view-lines')).toContainText('iostream')
+  await expect(page.locator('.view-lines')).not.toContainText('print(123)')
   await page.getByLabel('Ngôn ngữ').selectOption('py')
   await page.reload()
   await expect(page.locator('.view-lines')).toContainText('print(123)')

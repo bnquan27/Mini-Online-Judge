@@ -323,12 +323,13 @@ export function Assignments() {
       </div>
       <Grid
         items={a.items}
-        columns={['Đề bài', 'Điểm tối đa', 'Lượt đã nộp', '']}
+        columns={['Đề bài', 'Ngôn ngữ', 'Điểm tối đa', 'Lượt đã nộp', '']}
         empty="Đề sẽ hiển thị khi bài mở."
         render={(i) => {
           const p = problems.find((p) => p.id === i.pid)
           return [
             p?.title || 'Đề #' + i.pid,
+            i.language ? lang(i.language) : p?.languages.map(lang).join(' / ') || '—',
             scoreText(i.max),
             jobs.filter((j) => j.aid === a.id && j.pid === i.pid && j.verdict !== 'SYSTEM_ERROR').length,
             p && p.status !== 'ARCHIVED' && (!closed || a.review) && a.status !== 'ARCHIVED' ? (

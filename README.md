@@ -2,6 +2,21 @@
 
 Ứng dụng tiếng Việt cho một lớp học. React, Vite, Monaco và Fastify dùng chung origin. Drizzle truy vấn PostgreSQL. Worker nhận từng lượt chấm qua PostgreSQL và chạy mã trong container Docker Linux.
 
+## Mini Judge cho Windows x64 (Tauri 2)
+
+Chạy `Mini Judge_1.0.0_x64-setup.exe`, sau đó mở **Mini Judge** từ Start. Máy cần WebView2, WSL 2 với bản phân phối tên `Ubuntu-24.04` và Docker Engine có Compose v2 trong Ubuntu. Tài khoản WSL mặc định phải chạy được `docker info`. Lần đầu cần Internet để tải image và build app. Các lần sau dùng lại image đã có. Không cần cài Node.js hoặc Rust để sử dụng bộ cài.
+
+Bản desktop chạy ở `http://localhost:3030` và dùng project Compose `mini-judge-desktop` cùng volume PostgreSQL riêng. Hai tài khoản demo giống bảng bên dưới. Không nhập dữ liệu từ bản web ở cổng 3000. Chỉ dùng trên máy demo với mã tin cậy vì worker dùng Docker socket. Đóng cửa sổ không xóa dữ liệu. Khi cần dừng dịch vụ, đóng Mini Judge rồi chạy `wsl -d Ubuntu-24.04 -- docker compose -p mini-judge-desktop stop` từ thư mục có cấu hình runtime đã cài. Nhật ký khởi động ở `%LOCALAPPDATA%\vn.minijudge.desktop\logs\startup.log`.
+
+Để tạo lại bộ cài từ mã nguồn, dùng Node.js 24, Rust stable MSVC x64, Visual Studio Build Tools với Desktop development with C++ và Windows SDK.
+
+```powershell
+npm ci
+npm run desktop:build
+```
+
+Bộ cài nằm trong `src-tauri/target/release/bundle/nsis/`. Dùng `npm run desktop:dev` khi phát triển. Đóng mọi cửa sổ Mini Judge trước khi chạy `node scripts/test-desktop.mjs`. Kiểm thử mở bản release với hồ sơ WebView2 riêng, đăng nhập sinh viên demo và chạy mẫu Two Sum bằng C++ và Python trên dữ liệu desktop.
+
 ## Windows với Ubuntu 24.04 trong WSL 2
 
 Mở PowerShell tại thư mục dự án. Docker Engine và Compose trên máy này chạy trong Ubuntu. Để mở lại bản demo đã build, chạy lệnh sau và giữ cửa sổ mở khi sử dụng.
@@ -12,7 +27,7 @@ wsl -d Ubuntu-24.04 -u root -- docker compose up --no-build --pull never
 
 Mở [Mini Judge](http://localhost:3000). Nhấn Ctrl+C để dừng. Dữ liệu vẫn nằm trong volume PostgreSQL.
 
-Sau khi thay đổi mã nguồn, dùng `wsl -d Ubuntu-24.04 -u root -- docker compose up --build`. Nếu tạo bản sao mới của repo chưa có `.env`, chạy `npm ci` và `npm run prepare-images -- --wsl` trước lần build đầu. Lệnh chuẩn bị lưu digest GCC và Python vào `.env` trên máy.
+Sau khi thay đổi mã nguồn, dùng `wsl -d Ubuntu-24.04 -u root -- docker compose up --build`. Nếu `.env` chưa có `TOOLS_IMAGE`, chạy `npm ci` và `npm run prepare-images -- --wsl` trước lần build đầu. Lệnh chuẩn bị lưu digest GCC, Python và ID image của bộ công cụ vào `.env` trên máy.
 
 ### Điền sẵn tài khoản trên localhost
 
@@ -31,7 +46,7 @@ docker compose up --build -d
 docker compose ps
 ```
 
-Mở [localhost:3000](http://localhost:3000) bằng đúng tên miền này để khớp Origin. Lệnh chuẩn bị tải GCC và Python, ghi digest vào `.env` và dùng lại các digest đó trong các lần sau. Chuẩn bị cả image của app, worker và PostgreSQL trước khi ngắt mạng. Dùng `docker compose up -d --no-build --pull never` khi demo ngoại tuyến. Dừng bằng `docker compose down` để giữ volume.
+Mở [localhost:3000](http://localhost:3000) bằng đúng tên miền này để khớp Origin. Lệnh chuẩn bị tải GCC và Python, build image `tools`, ghi định danh vào `.env` và dùng lại các digest đó trong các lần sau. Chuẩn bị cả image của app, worker và PostgreSQL trước khi ngắt mạng. Dùng `docker compose up -d --no-build --pull never` khi demo ngoại tuyến. Dừng bằng `docker compose down` để giữ volume.
 
 | Vai trò | Email | Mật khẩu demo |
 | --- | --- | --- |
@@ -45,20 +60,45 @@ Mở [localhost:3000](http://localhost:3000) bằng đúng tên miền này đ�
 3. Dùng cửa sổ riêng đăng nhập sinh viên. Mở bài thực hành, chạy mẫu và nộp mã. Nếu chỉ qua test công khai thì được 3 điểm, hoặc 2,4 điểm khi nộp muộn với mức phạt 20%.
 4. Giảng viên mở bảng điểm, nhấn vào điểm để xem bài được chọn hoặc xuất Excel. Nộp trong **Luyện tập** không thay đổi điểm lớp.
 
-## Chấm phương thức của Solution
+## Vim và gợi ý mã
 
-Mở bài **Two Sum** và viết phần thân của `twoSum` trong IDE. Mỗi test tạo một đối tượng `Solution` mới. Hệ thống truyền tham số và chấm giá trị trả về. Bạn không cần viết `main`, đọc input hay in đáp án.
+Trong IDE, mở **Cài đặt** trên thanh công cụ. Hai tùy chọn được lưu theo tài khoản trên từng trình duyệt hoặc trong ứng dụng desktop.
 
-Trong **Tạo đề → Cách chấm → Phương thức của Solution**, giảng viên đặt tên phương thức, khai báo tham số theo thứ tự và chọn kiểu trả về. Mã mẫu C++ và Python 3 được tạo tự động. Hai kiểu hiện có là số nguyên 32 bit có dấu (`int`) và mảng một chiều (`int[]`).
+- **Chế độ Vim** mặc định tắt. Khi bật, thanh dưới trình soạn thảo hiển thị chế độ hiện tại. Dùng `h j k l` để di chuyển, `w` để sang từ kế tiếp, `dw` để xóa từ, `o` để mở dòng bên dưới, `O` để mở dòng bên trên, `A` để nhập cuối dòng, `v` để chọn, `i` để nhập và `Esc` để về Normal. Dùng `Esc` rồi `Tab` để chuyển tiêu điểm ra khỏi trình soạn thảo.
+- **Gợi ý mã từ LSP** bật mặc định trong Docker. Khi nhập mã, dùng `Ctrl + Space` để yêu cầu gợi ý hoặc gõ dấu chấm sau tên biến. Chọn mục bằng phím mũi tên và nhấn Enter. Khi dùng Vim, nhập trong chế độ Insert. Ví dụ, thử `nums.pus` với `std::vector<int> nums` trong C++ sau khi thêm `#include <vector>`, hoặc `nums.app` với `nums = []` trong Python.
 
-Mỗi dòng Input chứa một giá trị JSON. Ví dụ với `twoSum(nums, target)`, nhập
+Mỗi yêu cầu gợi ý gửi nội dung bản nháp và vị trí con trỏ tới API Mini Judge. Dịch vụ Docker `lsp` chạy các máy chủ ngôn ngữ trong bảng dưới đây, không gắn Docker socket, không kết nối PostgreSQL và không mở cổng ra máy chủ. Khi bật LSP, IDE gửi tên ngôn ngữ lúc mở đề hoặc chuyển ngôn ngữ để máy chủ chuẩn bị thư viện bằng mã mẫu nội bộ. Rust và Java báo trạng thái sẵn sàng. Với C#, dịch vụ chờ kết quả phân tích tài liệu đầu tiên. Sau tối đa 8,5 giây chờ tín hiệu, dịch vụ thử yêu cầu gợi ý trực tiếp.
+
+Mỗi tài khoản có phiên riêng cho từng ngôn ngữ. Sau 90 giây không hoạt động, máy chủ đóng tài liệu và giữ tiến trình cùng dữ liệu thư viện đã phân tích tối đa 10 phút tính từ lần dùng cuối. Dịch vụ giữ tối đa 10 phiên, ưu tiên thu hồi phiên đã đóng tài liệu rồi tới phiên rảnh lâu nhất khi đầy hoặc khi bộ nhớ sử dụng vượt 78% giới hạn cgroup v2 sau khi trừ bộ nhớ đệm tệp không hoạt động. Dịch vụ không thu hồi phiên đang xử lý để nhường chỗ. C++ tắt chỉ mục thư viện chuẩn của clangd nên hãy khai báo các tệp tiêu đề cần dùng.
+
+Bản chạy với PGlite không có LSP. Để cập nhật bản web cũ, chạy `docker compose up -d --build --wait` sau khi chuẩn bị các image chấm bài.
+
+## Ngôn ngữ và mã nguồn
+
+| Ngôn ngữ | Tệp nộp | Máy chủ gợi ý | Thời gian |
+|---|---|---|---|
+| C++17 | main.cpp | clangd | ×1 |
+| Python 3 | main.py | Pyright | ×3 |
+| C17 | main.c | clangd | ×1 |
+| Rust 2021 | main.rs | rust-analyzer | ×1 |
+| Go | main.go | gopls | ×1 |
+| C# (.NET 8) | Main.cs | csharp-ls | ×3 |
+| JavaScript (Node.js 24) | main.js | typescript-language-server | ×3 |
+| TypeScript (CommonJS) | main.ts | typescript-language-server | ×3 |
+| Java 21 | Main.java | Eclipse JDT LS | ×3 |
+
+Với Java, dùng lớp `Main`. Mỗi bài nộp gồm một tệp và chạy ngoại tuyến. Lần đầu mở gợi ý, máy chủ cần thời gian nạp thư viện chuẩn. Khi thay đổi bộ biên dịch trong Dockerfile, chạy lại `npm run prepare-images` trước khi khởi động Compose.
+
+Giảng viên chọn **Ngôn ngữ cho phép** khi tạo đề. Có thể cho phép cả 9 ngôn ngữ hoặc giới hạn một ngôn ngữ. Các ô mã mẫu mặc định để trống. Sinh viên viết chương trình hoàn chỉnh, đọc từ stdin và in ra stdout.
+
+Khi tạo bài thực hành, chọn ngôn ngữ bên cạnh từng đề hoặc để **Sinh viên tự chọn** trong số ngôn ngữ đề cho phép. Lựa chọn riêng này chỉ áp dụng trong bài thực hành. IDE khóa bộ chọn khi chỉ có một ngôn ngữ hợp lệ. Máy chủ kiểm tra cả chạy thử và nộp bài.
+
+Bài **Two Sum** nhận số lượng phần tử và số đích ở dòng đầu, dãy số ở dòng thứ hai. Với dữ liệu sau, chương trình cần in `0 1` theo thứ tự tăng dần.
 
 ```text
-[2,7,11,15]
-9
+4 9
+2 7 11 15
 ```
-
-Output là `[0,1]`. Khi bật **Bỏ qua thứ tự kết quả**, `[1,0]` cũng đúng. Số lần xuất hiện của từng phần tử vẫn phải khớp. Các đề dùng stdin/stdout giữ nguyên cách chấm cũ.
 
 ## CI trên GitHub Actions
 

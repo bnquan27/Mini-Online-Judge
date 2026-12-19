@@ -6,5 +6,11 @@ dist
 .env
 test-results
 playwright-report
-*.log
+**/*.[lL][oO][gG]
+**/*.[lL][oO][gG].*
+**/*.[lL][oO][gG]-*
+**/[lL][oO][gG]
+**/[lL][oO][gG][sS]
 .data-preview
+src-tauri
+.impeccable
