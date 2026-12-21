@@ -6,7 +6,7 @@ import {
   type ReactNode,
   type ComponentProps,
 } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigationType, useSearchParams } from 'react-router-dom'
 import { Search, ChevronLeft, ChevronRight, Inbox, Terminal, X } from 'lucide-react'
 import { cva } from 'class-variance-authority'
 import * as Dialog from '@radix-ui/react-dialog'
@@ -213,8 +213,16 @@ export function Grid<T>({
     else p.delete(k)
     set(p, { replace: true })
   }
-  const [term, query] = useState(params.get('q') || '')
+  const urlTerm = params.get('q') || ''
+  const navigation = useNavigationType()
+  const [term, query] = useState(urlTerm)
   const [debounced, delay] = useState(term)
+  useEffect(() => {
+    if (navigation === 'POP') {
+      query(urlTerm)
+      delay(urlTerm)
+    }
+  }, [navigation, urlTerm])
   useEffect(() => {
     const id = setTimeout(() => delay(term), 180)
     return () => clearTimeout(id)

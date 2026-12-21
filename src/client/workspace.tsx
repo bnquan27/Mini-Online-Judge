@@ -279,6 +279,7 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
   }
   const original = samples[index]
   const checking = original?.input === inputs[index]
+  const [draftInfo, showDraftInfo] = useState(false)
   const [settings, modal] = useState(false),
     [font, size] = useState(defaultFont),
     [tab, indent] = useState(4),
@@ -366,7 +367,7 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
       if ((e.ctrlKey || e.metaKey) && ['Enter', 'Quote'].includes(e.code)) {
         e.preventDefault()
         e.stopPropagation()
-        if (!e.repeat && !settings) send(e.code === 'Enter')
+        if (!e.repeat && !settings && !draftInfo) send(e.code === 'Enter')
       }
     }
     window.addEventListener('keydown', keydown, true)
@@ -459,9 +460,17 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
         </select>
         <div className="grow">
           {saved && (
-            <small className="draftSaved" role="status" aria-label="Đã lưu" title="Đã lưu">
-              <Check aria-hidden="true" />
-              Đã lưu
+            <small role="status" aria-label="Đã lưu">
+              <button
+                className="draftSaved"
+                aria-label="Nơi lưu bản nháp"
+                aria-haspopup="dialog"
+                title="Bản nháp chỉ lưu trên trình duyệt này"
+                onClick={() => showDraftInfo(true)}
+              >
+                <Check aria-hidden="true" />
+                Đã lưu
+              </button>
             </small>
           )}
         </div>
@@ -684,6 +693,12 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
             </Panel>
           </PanelGroup>
         </div>
+      )}
+      {draftInfo && (
+        <Modal title="Nơi lưu bản nháp" close={() => showDraftInfo(false)}>
+          <p>Bản nháp chỉ lưu trên trình duyệt này và không đồng bộ sang thiết bị khác.</p>
+          <p>Hãy sao chép mã trước khi đổi thiết bị hoặc xóa dữ liệu trang web.</p>
+        </Modal>
       )}
       {settings && (
         <Modal title="Cài đặt trình soạn thảo" close={() => modal(false)}>

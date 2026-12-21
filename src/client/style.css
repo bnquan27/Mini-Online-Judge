@@ -945,7 +945,8 @@ article ol {
   border-bottom: 2px solid var(--accent);
   color: var(--accent);
 }
-.draftSaved {
+.tabs button.draftSaved {
+  padding: 0 4px;
   display: inline-flex;
   align-items: center;
   white-space: nowrap;
@@ -1026,12 +1027,12 @@ article ol {
     background: #070d2080;
     border: none;
   }
-  .tabs .draftSaved {
+  .tabs button.draftSaved {
     margin-left: 8px;
     font-size: 12px;
   }
   @media (max-width: 359px) {
-    .tabs .draftSaved {
+    .tabs button.draftSaved {
       font-size: 0;
     }
   }
