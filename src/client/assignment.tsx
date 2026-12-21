@@ -6,17 +6,25 @@ import { api, Heading, Badge, Missing, useAction, useApp, Button } from './ui'
 import { useDirty, reorder } from './forms'
 import { AssignmentDetail } from './pages'
 export function AssignmentForm() {
-  const { assignments, problems, refresh } = useApp(),
-    { id } = useParams(),
+  const state = useApp()
+  const { assignments, problems, refresh, user } = state,
+    { id, classId } = useParams(),
     nav = useNavigate()
-  const original = assignments.find((a) => a.id === Number(id)) || initialAssignment
+  const classes = ('classes' in state && Array.isArray(state.classes) ? state.classes : []).filter(
+    (c) => c.status === 'ACTIVE',
+  )
+  const original = assignments.find((a) => a.id === Number(id)) || {
+    ...initialAssignment,
+    classId: Number(classId) || 0,
+  }
+  const [target, setTarget] = useState(original.classId)
   const [a, set] = useState(original),
     [query, search] = useState(''),
     [preview, setPreview] = useState(false),
     drag = useRef(0)
   const { busy, run, error } = useAction()
   useDirty(JSON.stringify(a) !== JSON.stringify(original))
-  if (id && !original.id) return <Missing />
+  if (id && (!original.id || (classId && original.classId !== Number(classId)))) return <Missing />
   if (preview) return <AssignmentDetail a={a} onBack={() => setPreview(false)} />
   const locked = a.status !== 'DRAFT'
   function edit(patch: Partial<Assignment>) {
@@ -27,6 +35,7 @@ export function AssignmentForm() {
     run(async () => {
       const { id } = await api<{ id: number }>('assignments', {
         ...a,
+        classId: duplicate ? target : a.classId,
         status,
         ...(duplicate ? { id: 0, title: a.title + ' (bản sao)' } : {}),
       })
@@ -50,9 +59,34 @@ export function AssignmentForm() {
         hint="Áp dụng cho toàn lớp · Giờ Việt Nam (UTC+7)"
       >
         <Badge value={phase(a)} />
-        {!locked && <button disabled={busy} onClick={() => setPreview(true)}>Xem trước</button>}
-        {id && <button onClick={() => save('DRAFT', true)}>Nhân bản</button>}
+        {!locked && (
+          <button disabled={busy} onClick={() => setPreview(true)}>
+            Xem trước
+          </button>
+        )}
+        {id && (
+          <button disabled={!target || busy} onClick={() => save('DRAFT', true)}>
+            Nhân bản
+          </button>
+        )}
       </Heading>
+      <label>
+        {id ? 'Lớp nhận bản sao' : 'Lớp học'}
+        <select
+          value={id ? target : a.classId}
+          disabled={!id && !!classId}
+          onChange={(e) =>
+            id ? setTarget(Number(e.target.value)) : edit({ classId: Number(e.target.value) })
+          }
+        >
+          <option value={0}>Chọn lớp</option>
+          {classes.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.code} · {c.name}
+            </option>
+          ))}
+        </select>
+      </label>
       <div className="stack">
         <section className="panel stack">
           <label>
@@ -208,6 +242,7 @@ export function AssignmentForm() {
                 {problems
                   .filter(
                     (p) =>
+                      p.ownerId === user.id &&
                       ['PUBLIC', 'PRIVATE'].includes(p.status) &&
                       !a.items.some((i) => i.pid === p.id) &&
                       p.title.toLowerCase().includes(query.toLowerCase()),

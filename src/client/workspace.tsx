@@ -47,7 +47,11 @@ function useJob(id?: number) {
           delay = Math.min(2000, delay * 2)
         } else void refresh()
       } catch (e) {
-        if (active) err((e as Error).message)
+        if (active) {
+          set(undefined)
+          err((e as Error).message)
+          void refresh()
+        }
       }
     }
     if (id) void poll()

@@ -1,13 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import ExcelJS from 'exceljs'
-import {
-  initialProblem,
-  initialAssignment,
-  type Assignment,
-  type User,
-  type Job,
-} from '../src/shared/model'
+import { initialProblem, initialAssignment, type Assignment, type User, type Job } from '../src/shared/model'
 
 let teacher: APIRequestContext
 const origin = process.env.ORIGIN || 'http://localhost:3010'
@@ -40,13 +34,16 @@ async function fixture(page: Page, settings: Partial<Assignment> = {}) {
   const student = page.request,
     code = '00' + token
   await post(student, 'auth/register', {
+    role: 'student',
     name: 'Người học ' + token,
     email: token + '@example.org',
     code,
     password: 'Exercise123!',
   })
   const user: User = await (await student.get('/api/me')).json()
-  await post(teacher, 'users', { ...user, action: 'approve' })
+  const { id: classId } = await post(teacher, 'classes', { name: 'Lớp ' + token, visibility: 'DISCOVERABLE' })
+  await post(student, `classes/${classId}/join`, {})
+  await post(teacher, `classes/${classId}/members/${user.id}/approve`, {})
   const { id: pid } = await post(teacher, 'problems', {
     ...initialProblem,
     title: 'Phép cộng ' + token,
@@ -62,6 +59,7 @@ async function fixture(page: Page, settings: Partial<Assignment> = {}) {
   const now = Date.now()
   const a = {
     ...initialAssignment,
+    classId,
     title: 'Thực hành ' + token,
     status: 'ASSIGNED',
     open: now - 60000,
@@ -132,9 +130,7 @@ test('RUN-01 · Chạy mẫu và tùy chỉnh không trừ lượt, không lưu 
   expect((await (await student.get('/api/data')).json()).jobs).toEqual([])
   await expect(page.getByRole('button', { name: 'Nộp bài' })).toBeEnabled()
 })
-test('SUBMISSION-01 · Xác nhận lượt cuối, chống gửi trùng và hai yêu cầu đồng thời', async ({
-  page,
-}) => {
+test('SUBMISSION-01 · Xác nhận lượt cuối, chống gửi trùng và hai yêu cầu đồng thời', async ({ page }) => {
   const { student, aid, path, workspace } = await fixture(page, { limit: 1 })
   await page.goto(workspace)
   await writeCode(page, correct)

@@ -12,9 +12,9 @@ import {
   type User,
   type Job,
 } from '../shared/model'
-export function check(ok: unknown, message = 'Bạn không có quyền truy cập.', statusCode = 403): asserts ok {
-  if (!ok) throw Object.assign(new Error(message), { statusCode })
-}
+import { check, requireInstructor, requireOpenClass, requireClassAccess } from './access'
+import type { ClassGradeRow } from '../shared/classes'
+export { check } from './access'
 function standardProblem({ solution, ...p }: Problem & { solution?: Signature }): Problem {
   if (!solution) return p
   const blank = { ...p, cpp: '', py: '' }
@@ -51,27 +51,30 @@ function standardProblem({ solution, ...p }: Problem & { solution?: Signature })
   }
 }
 export async function catalog(q: Query) {
-  const problems = (await q<{ id: number; data: Problem }>(sql`select * from problems order by id`)).map(
-    ({ data, id }) => {
-      const p = standardProblem({ ...initialProblem, ...data, id })
-      if (p.status !== 'DRAFT') {
-        for (const t of p.tests) {
-          if (t.input === '') t.emptyInput = true
-          if (t.expected === '') t.emptyOutput = true
-        }
+  const problems = (
+    await q<{ id: number; data: Problem; owner_id: number }>(sql`select * from problems order by id`)
+  ).map(({ data, id, owner_id }) => {
+    const p = standardProblem({ ...initialProblem, ...data, id })
+    if (p.status !== 'DRAFT') {
+      for (const t of p.tests) {
+        if (t.input === '') t.emptyInput = true
+        if (t.expected === '') t.emptyOutput = true
       }
-      return p
-    },
-  )
+    }
+    return { ...p, ownerId: owner_id }
+  })
   const assignments = (
-    await q<{ id: number; data: Assignment }>(sql`select * from assignments order by id desc`)
-  ).map((r) => ({ ...r.data, id: r.id }))
+    await q<{ id: number; data: Assignment; class_id: number }>(
+      sql`select * from assignments order by id desc`,
+    )
+  ).map((r) => ({ ...r.data, id: r.id, classId: r.class_id }))
   return { problems, assignments }
 }
-export async function saveProblem(q: Query, p: Problem) {
+export async function saveProblem(q: Query, user: User, p: Problem) {
+  requireInstructor(user)
   const { problems, assignments } = await catalog(q)
   const old = problems.find((x) => x.id === p.id)
-  check(!p.id || old)
+  check(!p.id || old?.ownerId === user.id)
   if (old)
     check(
       !assignments.some(
@@ -128,13 +131,18 @@ export async function saveProblem(q: Query, p: Problem) {
   }
   check(p.status !== 'ARCHIVED')
   return (
-    await q(sql`insert into problems(slug,data) values(${p.slug},${JSON.stringify(p)}) returning id`)
+    await q(
+      sql`insert into problems(slug,data,owner_id) values(${p.slug},${JSON.stringify(p)},${user.id}) returning id`,
+    )
   )[0]
 }
-export async function saveAssignment(q: Query, a: Assignment) {
+export async function saveAssignment(q: Query, user: User, a: Assignment) {
+  requireInstructor(user)
+  await requireOpenClass(q, user, a.classId)
   const { problems, assignments } = await catalog(q)
   const old = assignments.find((x) => x.id === a.id)
-  check(!a.id || old)
+  check(!a.id || old?.classId === a.classId)
+  check(a.items.every((i) => problems.some((p) => p.id === i.pid && p.ownerId === user.id)))
   if (old && old.status !== 'DRAFT') {
     check(
       old.status === 'ASSIGNED' && equal({ ...old, due: a.due, end: a.end, status: a.status }, a),
@@ -181,7 +189,7 @@ export async function saveAssignment(q: Query, a: Assignment) {
     await q(
       a.id
         ? sql`update assignments set data=${JSON.stringify(a)} where id=${a.id} returning id`
-        : sql`insert into assignments(data) values(${JSON.stringify(a)}) returning id`,
+        : sql`insert into assignments(class_id,data) values(${a.classId},${JSON.stringify(a)}) returning id`,
     )
   )[0]
 }
@@ -225,16 +233,73 @@ export function visible(j: Job, a: Assignment | undefined, admin: boolean, detai
       : {}),
   }
 }
-export const columns = sql.raw('id,code,name,email,role,status,reason,temporary')
-export async function data(q: Query, u: User) {
+export const columns = sql.raw('id,code,name,email,role,status,temporary')
+export async function getClassData(q: Query, u: User, classId: number) {
+  const room = await requireClassAccess(q, u, classId)
+  const [summary] = await q<{
+    instructorName: string
+    memberCount: number
+  }>(sql`select name as "instructorName",
+    (select count(*)::int from class_members m join users s on s.id=m.student_id where m.class_id=${classId} and m.status='ACTIVE' and s.status='ACTIVE') as "memberCount"
+    from users where id=${room.ownerId}`)
+  const classroom = { ...room, ...summary }
+  const scoped = await data(q, u, classId)
+  const ids = new Set(scoped.assignments.flatMap((a) => a.items.map((i) => i.pid)))
+  return { ...scoped, classroom, problems: scoped.problems.filter((p) => ids.has(p.id)) }
+}
+export function gradeRows(result: Awaited<ReturnType<typeof getClassData>>, u: User): ClassGradeRow[] {
+  const students = teacher(u) ? result.users : [u]
+  return result.assignments
+    .filter((a) => a.status !== 'DRAFT' && (teacher(u) || published(a)))
+    .flatMap((a) =>
+      students.map((student) => {
+        const items = a.items.map(({ pid }) => {
+          const job = chosen(
+            result.jobs.filter(
+              (j) => j.aid === a.id && j.pid === pid && (!teacher(u) || ('uid' in j && j.uid === student.id)),
+            ),
+            a.last,
+          )
+          return { pid, submissionId: job?.id ?? null, score: job?.score ?? 0 }
+        })
+        return {
+          studentId: student.id,
+          assignmentId: a.id,
+          code: student.code ?? '',
+          name: student.name,
+          items,
+          total: items.reduce((sum, i) => sum + i.score, 0),
+        }
+      }),
+    )
+}
+export async function data(q: Query, u: User, classId?: number) {
   const admin = teacher(u)
-  const { problems, assignments } = await catalog(q)
+  const [counts] = await q<{ invitationCount: number; requestCount: number }>(sql`select
+    count(*) filter(where m.status='INVITED' and m.student_id=${u.id})::int as "invitationCount",
+    count(*) filter(where m.status='REQUESTED' and (m.student_id=${u.id} or c.owner_id=${u.id}))::int as "requestCount"
+    from class_members m join classes c on c.id=m.class_id where c.status='ACTIVE'`)
+  const classes = await q<{ id: number; name: string; code: string; status: string }>(
+    sql`select id,name,code,status from classes c where (owner_id=${u.id} or exists(select 1 from class_members m where m.class_id=c.id and student_id=${u.id} and m.status='ACTIVE')) ${classId ? sql`and id=${classId}` : sql``} order by id`,
+  )
+  const catalogData = await catalog(q)
+  const problems = catalogData.problems
+  const assignments = catalogData.assignments.filter(
+    (a) => classes.some((c) => c.id === a.classId) && (admin || a.status !== 'DRAFT'),
+  )
+  const roster = await q<{ class_id: number; student_id: number }>(
+    sql`select class_id,student_id from class_members where status='ACTIVE' and class_id in (select id from classes c where owner_id=${u.id} or exists(select 1 from class_members m where m.class_id=c.id and m.student_id=${u.id} and m.status='ACTIVE'))`,
+  )
   const users = await q<User>(sql`select ${columns} from users where role='student' order by id`)
   const all = await q<Job>(
     sql`select s.id,uid,pid,aid,kind,language,created,late,penalty,maximum,s.status,verdict,score,progress,u.name,p.data->>'title' title from submissions s join users u on u.id=uid join problems p on p.id=pid where kind='SUBMIT' order by s.id desc`,
   )
   const jobs = all
-    .filter((j) => admin || j.uid === u.id)
+    .filter((j) =>
+      j.aid
+        ? (admin || j.uid === u.id) && assignments.some((a) => a.id === j.aid)
+        : !classId && j.uid === u.id,
+    )
     .map((j) =>
       visible(
         j,
@@ -253,13 +318,20 @@ export async function data(q: Query, u: User) {
   )
   const ranks: Record<string, unknown> = {}
   for (const a of [undefined, ...assignments]) {
+    if (!a && classId) continue
     if (
       a &&
       (!a.rank || a.status === 'DRAFT' || !published(a) || Date.now() < (a.live ? a.open : a.end || a.due))
     )
       continue
     const rows = users
-      .filter((v) => v.status === 'ACTIVE')
+      .filter(
+        (v) =>
+          v.status === 'ACTIVE' &&
+          (a
+            ? roster.some((m) => m.class_id === a.classId && m.student_id === v.id)
+            : practice.some((j) => j.uid === v.id)),
+      )
       .map((v) => {
         const solved = problems.filter((p) =>
           practice.some((j) => j.uid === v.id && j.pid === p.id && j.verdict === 'AC'),
@@ -295,9 +367,17 @@ export async function data(q: Query, u: User) {
   }
   return {
     offline: !process.env.DATABASE_URL,
+    ...counts,
     jobs,
     ranks,
-    users: admin ? users : [],
+    classes,
+    users:
+      admin && classId
+        ? users.filter(
+            (v) =>
+              v.status === 'ACTIVE' && roster.some((m) => m.class_id === classId && m.student_id === v.id),
+          )
+        : [],
     now: Date.now(),
     assignments: assignments
       .filter((a) => admin || a.status !== 'DRAFT')
@@ -305,7 +385,7 @@ export async function data(q: Query, u: User) {
     problems: problems
       .filter(
         (p) =>
-          admin ||
+          (admin && p.ownerId === u.id) ||
           p.status === 'PUBLIC' ||
           (p.status === 'PRIVATE' &&
             assignments.some((a) => canSee(a) && a.items.some((i) => i.pid === p.id))),
@@ -315,7 +395,7 @@ export async function data(q: Query, u: User) {
         const mine = list.filter((j) => j.uid === u.id)
         return {
           ...p,
-          tests: admin ? p.tests : p.tests.filter((t) => t.sample),
+          tests: admin && p.ownerId === u.id ? p.tests : p.tests.filter((t) => t.sample),
           rate:
             list.length >= 5
               ? Math.round((list.filter((j) => j.verdict === 'AC').length / list.length) * 100)

@@ -11,15 +11,9 @@ import { z } from 'zod'
 import { problem, assignment, type User, type Job } from '../shared/model'
 import { catalog, check, columns, data, saveAssignment, saveProblem, teacher, visible } from './domain'
 import type { DB } from './db'
-const identity = z.object({
-  code: z
-    .string()
-    .trim()
-    .regex(/^[a-zA-Z0-9_-]{1,30}$/),
-  name: z.string().trim().min(2).max(100),
-  email: z.email().toLowerCase(),
-})
-const password = z.string().min(8).max(128)
+import { registration, profileUpdate, password, email as emailSchema } from '../shared/accounts'
+import { requireClassAccess, requireOpenClass } from './access'
+import { getClassData, gradeRows } from './domain'
 const digest = (s = '') => createHash('sha256').update(s).digest('hex')
 const submission = z.object({
   request: z.uuid(),
@@ -55,9 +49,9 @@ export async function api(db: DB, origin = process.env.ORIGIN || 'http://localho
         if (messages[field]) return res.code(400).send({ field, message: messages[field] })
       }
       if (err.cause?.code === '23505') {
-        if (err.cause.constraint === 'users_code_key')
+        if (['users_code_key', 'users_normal_code'].includes(err.cause.constraint || ''))
           return res.code(409).send({ field: 'code', message: 'Mã số sinh viên đã được sử dụng.' })
-        if (err.cause.constraint === 'users_email_key')
+        if (['users_email_key', 'users_normal_email'].includes(err.cause.constraint || ''))
           return res.code(409).send({ field: 'email', message: 'Email đã được sử dụng.' })
       }
     }
@@ -124,11 +118,11 @@ export async function api(db: DB, origin = process.env.ORIGIN || 'http://localho
     )
   for (const mode of ['login', 'register']) {
     app.post('/api/auth/' + mode, limited, async (req, res) => {
-      const { email, password: pw } = z.object({ email: z.email().toLowerCase(), password }).parse(req.body)
+      const { email, password: pw } = z.object({ email: emailSchema, password }).parse(req.body)
       if (mode === 'register') {
-        const { code, name } = identity.parse(req.body)
+        const { code, name, role } = registration.parse(req.body)
         await q(
-          sql`insert into users(code,name,email,hash) values(${code},${name},${email},${await hash(pw)})`,
+          sql`insert into users(code,name,email,role,status,hash) values(${code},${name},${email},${role},'ACTIVE',${await hash(pw)})`,
         )
       }
       const [user] = await q<User & { hash: string }>(sql`select * from users where email=${email}`)
@@ -177,60 +171,29 @@ export async function api(db: DB, origin = process.env.ORIGIN || 'http://localho
   })
   app.post('/api/profile', async (req) => {
     const u = await current(req, 'account')
-    const { email, name } = identity.parse({ ...u, ...(req.body as object) })
+    check(!u.temporary)
+    const body = profileUpdate.parse(req.body)
     await q(
-      sql`update users set email=${email},name=case when status='REJECTED' then ${name} else name end,status=case when status='REJECTED' then 'PENDING' else status end where id=${u.id} and status in ('REJECTED','ACTIVE') and not temporary`,
+      sql`update users set email=coalesce(${body.email ?? null},email),name=coalesce(${body.name ?? null},name) where id=${u.id} and status='ACTIVE' and not temporary`,
     )
     return { ok: true }
   })
-  app.post('/api/users', async (req) => {
-    await current(req, 'teacher')
-    const { id, action, reason, ...info } = identity
-      .extend({
-        id: z.int().nonnegative(),
-        action: z.enum(['create', 'edit', 'approve', 'reject', 'lock', 'unlock', 'reset']),
-        reason: z.string().max(500).nullish(),
-      })
-      .parse(req.body)
-    return db.transaction(async (run) => {
-      const temp = randomBytes(10).toString('base64url')
-      if (action === 'create') {
-        await run(
-          sql`insert into users(code,name,email,hash,status,temporary) values(${info.code},${info.name},${info.email},${await hash(temp)},'ACTIVE',true)`,
-        )
-        return { temp }
-      }
-      const [u] = await run<User>(sql`select * from users where role='student' and id=${id} for update`)
-      check(u)
-      if (action === 'edit')
-        await run(
-          sql`update users set code=${info.code},name=${info.name},email=${info.email} where id=${id}`,
-        )
-      else if (action === 'reset') {
-        check(['ACTIVE', 'LOCKED'].includes(u.status))
-        await run(sql`update users set hash=${await hash(temp)},temporary=true where id=${id}`)
-      } else {
-        const [from, to] = {
-          approve: ['PENDING', 'ACTIVE'],
-          reject: ['PENDING', 'REJECTED'],
-          lock: ['ACTIVE', 'LOCKED'],
-          unlock: ['LOCKED', 'ACTIVE'],
-        }[action]
-        check(u.status === from, 'Trạng thái đã thay đổi. Tải lại danh sách.', 409)
-        await run(sql`update users set status=${to},reason=${reason || null} where id=${id}`)
-      }
-      if (['lock', 'reset'].includes(action)) await run(sql`delete from sessions where uid=${id}`)
-      return action === 'reset' ? { temp } : { ok: true }
+  for (const resource of ['assignments', 'grades', 'ranking']) {
+    app.get<{ Params: { id: string } }>('/api/classes/:id/' + resource, async (req) => {
+      const user = await current(req)
+      const result = await getClassData(q, user, z.coerce.number().int().positive().parse(req.params.id))
+      if (resource === 'grades') return gradeRows(result, user)
+      return resource === 'ranking' ? result.ranks : result.assignments
     })
-  })
+  }
   app.get('/api/data', async (req) => data(q, await current(req)))
   app.post('/api/problems', async (req) => {
-    await current(req, 'teacher')
-    return db.transaction((run) => saveProblem(run, problem.parse(req.body)))
+    const user = await current(req, 'teacher')
+    return db.transaction((run) => saveProblem(run, user, problem.parse(req.body)))
   })
   app.post('/api/assignments', async (req) => {
-    await current(req, 'teacher')
-    return db.transaction((run) => saveAssignment(run, assignment.parse(req.body)))
+    const user = await current(req, 'teacher')
+    return db.transaction((run) => saveAssignment(run, user, assignment.parse(req.body)))
   })
   app.get<{ Params: { id: string } }>('/api/submissions/:id', async (req) => {
     const u = await current(req)
@@ -238,9 +201,13 @@ export async function api(db: DB, origin = process.env.ORIGIN || 'http://localho
     const [j] = await q<Job>(
       sql`select s.*,u.name,p.data->>'title' title from submissions s join users u on u.id=uid join problems p on p.id=pid where s.id=${Number(req.params.id) || 0}`,
     )
-    check(j && (j.uid === u.id || teacher(u)))
+    check(j && (j.uid === u.id || (j.aid && teacher(u))))
     const a = j.aid ? (await catalog(q)).assignments.find((a) => a.id === j.aid) : undefined
-    return visible(j, a, teacher(u), true)
+    if (j.aid) {
+      check(a)
+      await requireClassAccess(q, u, a.classId)
+    }
+    return { ...visible(j, a, teacher(u), true), classId: a?.classId ?? null }
   })
   for (const kind of ['RUN', 'SUBMIT']) {
     app.post<{ Params: { id: string } }>(
@@ -264,14 +231,18 @@ export async function api(db: DB, origin = process.env.ORIGIN || 'http://localho
           400,
         )
         const result = await db.transaction(async (run) => {
-          const [prior] = await run(
-            sql`select id from submissions where uid=${u.id} and request=${b.request}`,
+          const [prior] = await run<{ id: number; pid: number; aid: number | null; kind: string }>(
+            sql`select id,pid,aid,kind from submissions where uid=${u.id} and request=${b.request}`,
           )
-          if (prior) return prior
+          if (prior)
+            check(
+              prior.pid === Number(req.params.id) && prior.aid === (b.aid ?? null) && prior.kind === kind,
+              'Trùng yêu cầu khác ngữ cảnh.',
+              409,
+            )
           const [count] = await run<{ n: number }>(
             sql`select count(*)::int n from submissions where uid=${u.id} and created>${created - 60000}`,
           )
-          check(count.n < 10, 'Quá nhiều lượt nộp.', 429)
           const { problems, assignments } = await catalog(run)
           const p = problems.find((x) => x.id === Number(req.params.id))
           check(p && p.status !== 'ARCHIVED')
@@ -279,9 +250,12 @@ export async function api(db: DB, origin = process.env.ORIGIN || 'http://localho
           const item = a?.items.find((i) => i.pid === p.id)
           if (b.aid) {
             check(a && item && a.status === 'ASSIGNED' && created >= a.open)
-            check(created < (a.end || a.due), 'Đã hết hạn. Mã của bạn vẫn được giữ.', 400)
             check(!teacher(u))
-          } else check(teacher(u) || p.status === 'PUBLIC')
+            await requireOpenClass(run, u, a.classId)
+          } else check((teacher(u) && p.ownerId === u.id) || p.status === 'PUBLIC')
+          if (prior) return { id: prior.id }
+          check(count.n < 10, 'Quá nhiều lượt nộp.', 429)
+          if (a) check(created < (a.end || a.due), 'Đã hết hạn. Mã của bạn vẫn được giữ.', 400)
           check(
             p.languages.includes(b.language) && (!item?.language || item.language === b.language),
             'Hãy dùng ngôn ngữ giảng viên đã chỉ định.',
