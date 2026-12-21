@@ -145,7 +145,7 @@ export function Assignments() {
   return <AssignmentDetail a={a} />
 }
 export function AssignmentDetail({ a, onBack }: { a: Assignment; onBack?: () => void }) {
-  const { base, admin, problems, jobs, classroom } = useApp()
+  const { base, admin, problems, attemptsUsed, classroom } = useApp()
   const { id } = a
   const closed = ['Đã đóng', 'Lưu trữ'].includes(phase(a))
   return (
@@ -190,11 +190,7 @@ export function AssignmentDetail({ a, onBack }: { a: Assignment; onBack?: () => 
             p?.title || 'Đề #' + i.pid,
             i.language ? lang(i.language) : p?.languages.map(lang).join(' / ') || '—',
             scoreText(i.max),
-            onBack
-              ? 0
-              : jobs.filter(
-                  (j) => j.aid === a.id && j.pid === i.pid && j.verdict !== 'SYSTEM_ERROR',
-                ).length,
+            onBack ? 0 : (attemptsUsed[a.id]?.[i.pid] ?? 0),
             onBack ? (
               <button disabled>
                 <BookOpen />
@@ -212,6 +208,13 @@ export function AssignmentDetail({ a, onBack }: { a: Assignment; onBack?: () => 
     </>
   )
 }
+function gradeStatus(items: ClassGradeRow['items']) {
+  const statuses = items.map((item) => item.latestStatus)
+  if (statuses.includes('SYSTEM_ERROR')) return 'Lỗi hệ thống'
+  if (statuses.includes('RUNNING') || statuses.includes('PENDING')) return 'Đang chấm'
+  return statuses.includes('GRADED') ? 'Đã chấm' : 'Chưa nộp'
+}
+
 export function Grades() {
   const { id } = useParams(),
     { assignments, admin, user, problems, base, classroom, now } = useApp()
@@ -230,7 +233,7 @@ export function Grades() {
     .map((r) => ({
       ...r,
       cells: a.items.map((item) => r.items.find((c) => c.pid === item.pid)),
-      submitted: r.items.some((c) => c.submissionId != null),
+      status: gradeStatus(r.items),
     }))
   const columns = [
     'MSSV',
@@ -239,13 +242,17 @@ export function Grades() {
     'Tổng',
     'Trạng thái',
   ]
-  const temp = now < (a.end || a.due)
+  const temp =
+    now < (a.end || a.due) ||
+    rows.some((r) => r.status === 'Đang chấm' || r.status === 'Lỗi hệ thống')
   async function download() {
     const Excel = await import('exceljs')
     const book = new Excel.Workbook(),
       sheet = book.addWorksheet('Bảng điểm')
     sheet.addRow([a!.title, temp ? 'Tạm thời' : 'Đã chấm', date(Date.now()) + ' UTC+7'])
     sheet.addRow(columns)
+    sheet.getCell(2, columns.length - 1).note =
+      'Tổng tính từ điểm chưa làm tròn của từng đề. Các ô hiển thị tối đa hai chữ số thập phân.'
     rows.forEach((r) =>
       sheet.addRow([
         r.code,
@@ -254,7 +261,7 @@ export function Grades() {
           c?.submissionId == null || c.score == null ? null : Number(c.score.toFixed(2)),
         ),
         r.total == null ? null : Number(r.total.toFixed(2)),
-        !r.submitted ? 'Chưa nộp' : r.total == null ? 'Đang chấm' : 'Đã chấm',
+        r.status,
       ]),
     )
     sheet.columns.forEach((c) => {
@@ -273,7 +280,7 @@ export function Grades() {
         title="Bảng điểm"
         hint={
           temp
-            ? 'Tạm thời · Bài còn mở hoặc đang xử lý'
+            ? 'Tạm thời · Bài còn mở hoặc có lượt chưa chấm xong'
             : a.last
               ? 'Lấy lần cuối'
               : 'Lấy điểm cao nhất'
@@ -310,7 +317,7 @@ export function Grades() {
             </>
           )),
           scoreText(r.total),
-          !r.submitted ? 'Chưa nộp' : r.total == null ? 'Đang chấm' : 'Đã chấm',
+          r.status,
         ]}
       />
     </>
@@ -328,14 +335,15 @@ export function Rank() {
         Object.entries(result.value!).filter(([k]) => assignments.some((a) => a.id === Number(k))),
       )
     : { '0': practice['0'] || [] }
-  if (!Object.keys(ranks).length) return <Empty>Chưa có xếp hạng được công bố.</Empty>
-  const key = params.get('rank') || Object.keys(ranks)[0],
+  const keys = Object.keys(ranks)
+  if (!keys.length) return <Empty>Chưa có xếp hạng được công bố.</Empty>
+  const key = keys.find((k) => k === params.get('rank')) ?? keys[0],
     a = assignments.find((x) => x.id === Number(key))
   return (
     <>
       <Heading title="Xếp hạng" hint="Thành tích của sinh viên đang hoạt động" />
       <div className="row mb-4">
-        {Object.keys(ranks).map((k) => (
+        {keys.map((k) => (
           <button key={k} className={k === key ? 'selected' : ''} onClick={() => set({ rank: k })}>
             {assignments.find((x) => x.id === Number(k))?.title || 'Luyện tập'}
           </button>

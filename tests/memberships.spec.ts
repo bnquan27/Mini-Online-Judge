@@ -133,7 +133,7 @@ test('B6/B7 · bảng điểm lấy đúng bài, xuất Excel và giữ tên ẩ
           code: 'SV08',
           assignmentId: 12,
           total: 8.25,
-          items: [{ pid: 1, score: 8.25, submissionId: 88 }],
+          items: [{ pid: 1, score: 8.25, submissionId: 88, latestStatus: 'GRADED' }],
         },
         {
           studentId: 10,
@@ -141,7 +141,7 @@ test('B6/B7 · bảng điểm lấy đúng bài, xuất Excel và giữ tên ẩ
           code: 'SV10',
           assignmentId: 12,
           total: 0,
-          items: [{ pid: 1, score: 0, submissionId: null }],
+          items: [{ pid: 1, score: 0, submissionId: null, latestStatus: 'NONE' }],
         },
         { studentId: 9, name: 'Lệch bài', code: 'SV09', assignmentId: 13, total: 0, items: [] },
       ],

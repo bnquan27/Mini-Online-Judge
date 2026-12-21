@@ -14,6 +14,7 @@ import { labels, type User, type Problem, type Assignment, type Job } from '../s
 import type { ClassData, ClassSummary } from '../shared/classes'
 export type { ClassSummary }
 export type Data = {
+  attemptsUsed: ClassData['attemptsUsed']
   classroom?: ClassData['classroom']
   classes?: Pick<ClassSummary, 'id' | 'name' | 'code' | 'status'>[]
   invitationCount?: number
