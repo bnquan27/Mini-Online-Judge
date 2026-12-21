@@ -3,17 +3,18 @@ import { z } from 'zod'
 import type { DB } from './db'
 import type { User } from '../shared/model'
 import { classInput, classFilters, membershipStatus } from '../shared/classes'
-import { check } from './access'
 import { getClassData } from './domain'
 import { createClass, updateClass, archiveClass, listClasses, searchClasses } from './classes'
 import { changeMembership, invitationChecks, listMembers, myRelations } from './memberships'
 
 const id = z.coerce.number().int().positive().max(2147483647)
 const params = z.object({ id })
-const identifier = z.strictObject({
-  code: z.string().trim().max(100).optional(),
-  email: z.string().trim().max(254).optional(),
-})
+const code = z.string().trim().min(1).max(100)
+const email = z.string().trim().min(1).max(254)
+const identifier = z.union([
+  z.strictObject({ code, email: email.optional() }),
+  z.strictObject({ email, code: code.optional() }),
+])
 const empty = z.strictObject({})
 const limited = { config: { rateLimit: { max: 60, timeWindow: 60000 } } }
 export function registerClassRoutes(
@@ -60,7 +61,6 @@ export function registerClassRoutes(
     const user = await current(req),
       classId = params.parse(req.params).id,
       row = identifier.parse(req.body)
-    check(!!(row.code || row.email), 'Nhập MSSV hoặc email.', 400)
     return db.transaction(async (q) => {
       const [result] = await invitationChecks(q, user, classId, [row])
       if (result.message !== null)

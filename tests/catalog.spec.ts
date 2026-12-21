@@ -9,6 +9,7 @@ const localTime = (time: number) => new Date(time + 7 * 3600000).toISOString().s
 
 let teacher: Awaited<ReturnType<BrowserContext['cookies']>>
 let student: typeof teacher
+let classId:number
 
 test.beforeAll(async ({ playwright, baseURL }) => {
   async function signIn(role: 'teacher' | 'student') {
@@ -19,6 +20,13 @@ test.beforeAll(async ({ playwright, baseURL }) => {
         data: { email: `${role}@demo.vn`, password: 'MiniJudge@123' },
       })
       await expect(response).toBeOK()
+      if(role==='teacher'){
+        const response=await request.get('/api/classes')
+        await expect(response).toBeOK()
+        const legacy=(await response.json()).find((c:{code:string})=>c.code==='LEGACY')
+        expect(legacy?.id).toBeGreaterThan(0)
+        classId=legacy.id
+      }
       return (await request.storageState()).cookies
     } finally {
       await request.dispose()
@@ -38,7 +46,7 @@ async function asStudent(context: BrowserContext) {
   await context.addCookies(student)
 }
 
-async function saveRecord(page: Page, endpoint: 'problems' | 'assignments', data: Problem | Assignment) {
+async function saveRecord(page: Page, endpoint: 'problems' | 'assignments', data: Problem | (Assignment & {classId:number})) {
   const response = await page.request.post('/api/' + endpoint, {
     headers: { Origin: new URL(page.url()).origin },
     data,
@@ -110,6 +118,7 @@ test('Đề mới · chỉ Python, không có lớp hoặc mã mẫu bắt buộ
     headers: { origin: new URL(page.url()).origin },
     data: {
       ...initialAssignment,
+      classId,
       title: name('Sai ngôn ngữ'),
       items: [{ pid, max: 10, language: 'cpp' }],
     },
@@ -130,11 +139,11 @@ test('Giao bài · chỉ định riêng C++ và Python theo từng đề, giữ 
   page,
   context,
 }) => {
-  await page.goto('/teacher/assignments')
+  await page.goto(`/teacher/classes/${classId}/assignments`)
   const prefix = name('Chọn ngôn ngữ')
   const p = await seedProblem(page, prefix + ' A', 'PUBLIC')
   const q = await seedProblem(page, prefix + ' B')
-  await page.goto('/teacher/assignments/new')
+  await page.goto(`/teacher/classes/${classId}/assignments/new`)
   await page.getByLabel('Tên bài thực hành').fill(prefix)
   await page.getByLabel('Mở lúc').fill(localTime(Date.now() - day))
   await page.getByLabel('Hạn nộp').fill(localTime(Date.now() + day))
@@ -257,7 +266,7 @@ test('PROBLEM-02 · restrict visibility, archive, and restore a published proble
   await expect(page.getByText('Riêng tư', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Lưu trữ', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Khôi phục' })).toBeVisible()
-  await page.goto('/teacher/assignments/new')
+  await page.goto(`/teacher/classes/${classId}/assignments/new`)
   await page.getByPlaceholder('Tìm đề đã xuất bản').fill(problem.title)
   await expect(page.getByRole('button', { name: problem.title, exact: true })).toHaveCount(0)
   await page.goto(`/teacher/problems/${problem.id}/edit`)
@@ -279,6 +288,7 @@ test('PROBLEM-02 · explain why a problem in an active assignment cannot be arch
   const now = Date.now()
   await saveRecord(page, 'assignments', {
     ...initialAssignment,
+      classId,
     title: name('Đang mở'),
     status: 'ASSIGNED',
     open: now - day,
@@ -314,14 +324,14 @@ test('PROBLEM-03 · preview Markdown and duplicate a published problem as a draf
 test('ASSIGNMENT-01 and ASSIGNMENT-03 · author, reorder, edit, assign, and extend a draft', async ({
   page,
 }) => {
-  await page.goto('/teacher/assignments')
+  await page.goto(`/teacher/classes/${classId}/assignments`)
   const prefix = name('Đề thực hành')
   const first = await seedProblem(page, prefix + ' A', 'PUBLIC')
   const second = await seedProblem(page, prefix + ' B')
   await seedProblem(page, prefix + ' C', 'DRAFT')
   const title = name('Bài thực hành')
   const now = Date.now()
-  await page.goto('/teacher/assignments/new')
+  await page.goto(`/teacher/classes/${classId}/assignments/new`)
   await page.getByLabel('Tên bài thực hành').fill(title)
   await page.getByLabel('Mở lúc').fill(localTime(now - day))
   await page.getByLabel('Hạn nộp').fill(localTime(now + day))
@@ -392,19 +402,20 @@ test('ASSIGNMENT-03 · archive a closed assignment and duplicate its configurati
   page,
   context,
 }) => {
-  await page.goto('/teacher/assignments')
+  await page.goto(`/teacher/classes/${classId}/assignments`)
   const problem = await seedProblem(page, name('Đề đã giao'))
   const now = Date.now()
   const assignment = {
     ...initialAssignment,
+      classId,
     title: name('Bài đã đóng'),
     status: 'ASSIGNED',
     open: now - 2 * day,
     due: now - day,
     items: [{ pid: problem.id, max: 7 }],
-  } satisfies Assignment
+  } satisfies Assignment & {classId:number}
   const id = await saveRecord(page, 'assignments', assignment)
-  await page.goto(`/teacher/assignments/${id}/edit`)
+  await page.goto(`/teacher/classes/${classId}/assignments/${id}/edit`)
   await page.getByRole('button', { name: 'Nhân bản' }).click()
   const copyTitle = assignment.title + ' (bản sao)'
   await expect(page.getByRole('heading', { name: copyTitle, exact: true })).toBeVisible()
@@ -416,7 +427,7 @@ test('ASSIGNMENT-03 · archive a closed assignment and duplicate its configurati
       .filter({ hasText: problem.title })
       .getByRole('cell', { name: '7', exact: true }),
   ).toBeVisible()
-  await page.goto(`/teacher/assignments/${id}/edit`)
+  await page.goto(`/teacher/classes/${classId}/assignments/${id}/edit`)
   await page.getByRole('button', { name: 'Lưu trữ' }).click()
   await expect(page.getByText('Lưu trữ', { exact: true })).toBeVisible()
   await expect(page.getByRole('row').filter({ hasText: problem.title })).toBeVisible()
@@ -432,13 +443,14 @@ test('ASSIGNMENT-02 · hide scheduled problems and open private problems only in
   page,
   context,
 }) => {
-  await page.goto('/teacher/assignments')
+  await page.goto(`/teacher/classes/${classId}/assignments`)
   const future = await seedProblem(page, name('Đề sắp mở'))
   const active = await seedProblem(page, name('Đề đang mở'))
   const now = Date.now()
   const futureTitle = name('Lịch giao bài')
   const scheduledId = await saveRecord(page, 'assignments', {
     ...initialAssignment,
+      classId,
     title: futureTitle,
     status: 'ASSIGNED',
     open: now + day,
@@ -448,6 +460,7 @@ test('ASSIGNMENT-02 · hide scheduled problems and open private problems only in
   const activeTitle = name('Bài đang mở')
   const activeId = await saveRecord(page, 'assignments', {
     ...initialAssignment,
+      classId,
     title: activeTitle,
     status: 'ASSIGNED',
     open: now - day,
@@ -455,7 +468,7 @@ test('ASSIGNMENT-02 · hide scheduled problems and open private problems only in
     items: [{ pid: active.id, max: 10 }],
   })
   await asStudent(context)
-  await page.goto('/assignments')
+  await page.goto(`/classes/${classId}/assignments`)
   await page.getByRole('searchbox').fill(futureTitle)
   await page.getByRole('link', { name: futureTitle, exact: true }).click()
   await expect(page.getByRole('heading', { name: futureTitle, exact: true })).toBeVisible()
