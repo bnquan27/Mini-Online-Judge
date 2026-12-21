@@ -1,189 +1,23 @@
+import type { ClassGradeRow } from '../shared/classes'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
-  CodeXml,
+  BookOpen,
   Plus,
-  ArrowRight,
   CheckCircle2,
   CircleDashed,
   CircleDot,
   Download,
-  BookOpen,
   ChevronRight,
 } from 'lucide-react'
-import { phase, published, scoreText, lang, chosen, type Job, type Assignment } from '../shared/model'
-import { useApp, Grid, Heading, Badge, Missing, Empty, date } from './ui'
-function grade(jobs: Job[], a: Assignment, uid: number, admin: boolean) {
-  const cells = a.items.map((i) => {
-    const list = jobs.filter((j) => j.pid === i.pid && j.aid === a.id && (!admin || j.uid === uid))
-    const job = chosen(list, a.last)
-    const state = list.some((j) => ['RUNNING', 'PENDING'].includes(j.status))
-      ? 'Đang chấm'
-      : list.some((j) => j.verdict === 'SYSTEM_ERROR')
-        ? 'Lỗi hệ thống'
-        : ''
-    return { job, state }
-  })
-  return {
-    cells,
-    total: cells.reduce((n, c) => n + (c.job?.score || 0), 0),
-    state: [...new Set(cells.map((c) => c.state).filter(Boolean))].join(', '),
-    submitted: cells.some((c) => c.job),
-  }
-}
-export function Dashboard() {
-  const { user, admin, users, problems, assignments, jobs, base } = useApp()
-  const active = users.filter((u) => u.status === 'ACTIVE')
-  const pending = users.filter((u) => u.status === 'PENDING').length
-  const valid = jobs.filter((j) => j.score != null)
-  const grades = assignments
-    .filter((a) => a.status !== 'DRAFT' && (admin || published(a)))
-    .flatMap((a) => (admin ? active : [user]).map((v) => grade(jobs, a, v.id, admin)))
-    .filter((g) => g.submitted)
-  const practice = problems.filter((p) => p.status === 'PUBLIC' && p.solved !== 'Đã giải').slice(0, 3)
-  const stats = [
-    [
-      admin ? 'Sinh viên hoạt động' : 'Đề đã giải',
-      admin ? active.length : problems.filter((p) => p.solved === 'Đã giải').length,
-      admin ? 'students' : 'problems',
-    ],
-    [
-      admin ? 'Đề trong ngân hàng' : 'Tỷ lệ đúng',
-      admin
-        ? problems.length
-        : valid.length
-          ? Math.round((valid.filter((j) => j.verdict === 'AC').length / valid.length) * 100) + '%'
-          : '—',
-      'problems',
-    ],
-    ['Lượt nộp', jobs.length, 'submissions'],
-    [
-      admin ? 'Điểm TB lớp' : 'Điểm trung bình',
-      grades.length ? scoreText(grades.reduce((s, g) => s + g.total, 0) / grades.length) : '—',
-      'grades',
-    ],
-  ] as const
-  const open = assignments
-    .filter((a) => ['Đang mở', 'Nộp muộn', 'Sắp mở'].includes(phase(a)))
-    .sort((a, b) => a.due - b.due)
-  return (
-    <>
-      <Heading title={admin ? 'Tổng quan lớp học' : 'Tiến độ học tập'}>
-        <Link className="primary" to={base + (admin ? '/assignments/new' : '/problems')}>
-          {admin ? <Plus /> : <CodeXml />}
-          {admin ? 'Giao bài' : 'Luyện tập'}
-        </Link>
-      </Heading>
-      <div className="stats">
-        {stats.map(([label, value, url]) => (
-          <Link key={label} to={base + '/' + url}>
-            <div>
-              <small>{label}</small>
-              <strong>{value}</strong>
-            </div>
-          </Link>
-        ))}
-      </div>
-      {admin && pending > 0 && (
-        <Link className="notice row" to="/teacher/students">
-          {pending} yêu cầu chờ duyệt <ArrowRight />
-        </Link>
-      )}
-      <div className="dash">
-        <section className="panel">
-          <div className="row between">
-            <h2>Bài thực hành</h2>
-            <Link to={base + '/assignments'}>
-              Xem tất cả <ChevronRight />
-            </Link>
-          </div>
-          {open.slice(0, 5).map((a) => {
-            const count = admin
-                ? active.filter((v) => jobs.some((j) => j.aid === a.id && j.uid === v.id)).length
-                : a.items.filter((i) => jobs.some((j) => j.aid === a.id && j.pid === i.pid)).length,
-              total = admin ? active.length : a.items.length
-            return (
-              <Link
-                className="entry"
-                key={a.id}
-                to={base + (admin ? '/grades/' : '/assignments/') + a.id}
-              >
-                <div className="row between">
-                  <b>{a.title}</b>
-                  <Badge value={phase(a)} />
-                </div>
-                <progress max={total || 1} value={count} />
-                <small>
-                  {count} / {total} đã nộp · Hạn {date(a.due)}
-                </small>
-              </Link>
-            )
-          })}
-          {!open.length && (
-            <div className="practiceStart">
-              <p>Chưa có bài thực hành đang mở</p>
-              {admin ? (
-                <Link to="/teacher/problems/new">
-                  <Plus />
-                  Tạo đề mới
-                </Link>
-              ) : (
-                practice.length > 0 && (
-                  <>
-                    <h3>Đề luyện tập chưa giải</h3>
-                    {practice.map((p) => (
-                      <Link className="entry row between" key={p.id} to={'/problems/' + p.id}>
-                        <div>
-                          <b>{p.title}</b>
-                          <small>{p.tags}</small>
-                        </div>
-                        <Badge value={p.difficulty} />
-                      </Link>
-                    ))}
-                  </>
-                )
-              )}
-            </div>
-          )}
-        </section>
-        <section className="panel">
-          <div className="row between">
-            <h2>Bài nộp gần đây</h2>
-            <Link to={base + '/submissions'}>
-              Xem tất cả <ChevronRight />
-            </Link>
-          </div>
-          {jobs.slice(0, 6).map((j) => (
-            <Link className="entry row between" key={j.id} to={'/submissions/' + j.id}>
-              <div>
-                <b>{j.title}</b>
-                <small>
-                  {admin ? j.name + ' · ' : ''}
-                  {date(j.created)}
-                </small>
-              </div>
-              <Verdict j={j} />
-            </Link>
-          ))}
-          {!jobs.length && (
-            <div className="noHistory">
-              <BookOpen />
-              <h3>Chưa có bài nộp</h3>
-              <p>
-                {admin
-                  ? 'Bài nộp của lớp sẽ xuất hiện ở đây.'
-                  : 'Chọn một đề, chạy thử mã rồi nhấn Nộp bài để lưu kết quả.'}
-              </p>
-            </div>
-          )}
-        </section>
-      </div>
-    </>
-  )
-}
+import { phase, published, scoreText, lang, type Job, type Assignment } from '../shared/model'
+import { ClassLoad, useClassQuery, useApp, Grid, Heading, Badge, Missing, Empty, date } from './ui'
 export function Problems() {
-  const { admin, problems, base } = useApp(),
+  const { admin, problems, user } = useApp(),
     nav = useNavigate()
-  const url = (id: number) => base + '/problems/' + id + (admin ? '/edit' : '')
+  const url = (problem: (typeof problems)[number]) =>
+    admin && problem.ownerId === user.id
+      ? '/teacher/problems/' + problem.id + '/edit'
+      : '/problems/' + problem.id
   return (
     <>
       <Heading
@@ -206,8 +40,11 @@ export function Problems() {
         items={problems.filter((p) => admin || p.status === 'PUBLIC')}
         columns={['Trạng thái', 'Tên đề', 'Độ khó', 'Chủ đề', 'Tỷ lệ AC', '']}
         search={(p) => p.title + p.slug + p.tags}
-        filters={{ 'Độ khó': (p) => p.difficulty, 'Trạng thái': (p) => (admin ? p.status : p.solved!) }}
-        action={(p) => nav(url(p.id))}
+        filters={{
+          'Độ khó': (p) => p.difficulty,
+          'Trạng thái': (p) => (admin ? p.status : p.solved!),
+        }}
+        action={(p) => nav(url(p))}
         render={(p) => [
           admin ? (
             <Badge value={p.status} />
@@ -223,7 +60,7 @@ export function Problems() {
               {p.solved}
             </span>
           ),
-          <Link to={url(p.id)}>
+          <Link to={url(p)}>
             {p.id}. {p.title}
           </Link>,
           <Badge value={p.difficulty} />,
@@ -274,15 +111,16 @@ export function HistoryPage() {
   )
 }
 export function Assignments() {
-  const { assignments, base, admin } = useApp(),
+  const { assignments, base, admin, classroom } = useApp(),
     { id } = useParams()
+  const editable = admin && classroom?.status === 'ACTIVE'
   const a = assignments.find((a) => a.id === Number(id))
   if (id && !a) return <Missing />
   if (!a)
     return (
       <>
         <Heading title="Bài thực hành" hint="Thời gian theo giờ Việt Nam (UTC+7)">
-          {admin && (
+          {editable && (
             <Link className="primary" to={base + '/assignments/new'}>
               <Plus />
               Tạo bài thực hành
@@ -299,7 +137,7 @@ export function Assignments() {
             <Badge value={phase(x)} />,
             date(x.open),
             date(x.due),
-            admin ? <Link to={base + '/assignments/' + x.id + '/edit'}>Chỉnh sửa</Link> : null,
+            editable ? <Link to={base + '/assignments/' + x.id + '/edit'}>Chỉnh sửa</Link> : null,
           ]}
         />
       </>
@@ -307,7 +145,7 @@ export function Assignments() {
   return <AssignmentDetail a={a} />
 }
 export function AssignmentDetail({ a, onBack }: { a: Assignment; onBack?: () => void }) {
-  const { base, admin, problems, jobs } = useApp()
+  const { base, admin, problems, jobs, classroom } = useApp()
   const { id } = a
   const closed = ['Đã đóng', 'Lưu trữ'].includes(phase(a))
   return (
@@ -320,11 +158,17 @@ export function AssignmentDetail({ a, onBack }: { a: Assignment; onBack?: () => 
       )}
       <Heading
         title={a.title || 'Bài thực hành chưa đặt tên'}
-        hint={(a.open ? date(a.open) : 'Chưa đặt giờ mở') + ' – ' +
-          (a.due ? date(a.due) : 'Chưa đặt hạn nộp') + ' (UTC+7)'}
+        hint={
+          (a.open ? date(a.open) : 'Chưa đặt giờ mở') +
+          ' – ' +
+          (a.due ? date(a.due) : 'Chưa đặt hạn nộp') +
+          ' (UTC+7)'
+        }
       >
         <Badge value={onBack ? 'Đang mở' : phase(a)} />
-        {admin && !onBack && <Link to={base + '/assignments/' + id + '/edit'}>Chỉnh sửa</Link>}
+        {admin && classroom?.status === 'ACTIVE' && !onBack && (
+          <Link to={base + '/assignments/' + id + '/edit'}>Chỉnh sửa</Link>
+        )}
         {!onBack && a.status !== 'DRAFT' && (admin || published(a)) && (
           <Link className="primary" to={base + '/grades/' + id}>
             Bảng điểm
@@ -332,8 +176,8 @@ export function AssignmentDetail({ a, onBack }: { a: Assignment; onBack?: () => 
         )}
       </Heading>
       <div className="notice mb-4">
-        {a.last ? 'Lấy lần cuối' : 'Lấy điểm cao nhất'} · {a.limit || 'Không giới hạn'} lượt mỗi đề ·{' '}
-        {a.delay ? 'Công bố sau khi đóng' : 'Công bố ngay'}
+        {a.last ? 'Lấy lần cuối' : 'Lấy điểm cao nhất'} · {a.limit || 'Không giới hạn'} lượt mỗi đề
+        · {a.delay ? 'Công bố sau khi đóng' : 'Công bố ngay'}
         {a.end > 0 && ' · Nộp muộn đến ' + date(a.end) + ' (phạt ' + a.penalty + '%)'}
       </div>
       <Grid
@@ -346,9 +190,16 @@ export function AssignmentDetail({ a, onBack }: { a: Assignment; onBack?: () => 
             p?.title || 'Đề #' + i.pid,
             i.language ? lang(i.language) : p?.languages.map(lang).join(' / ') || '—',
             scoreText(i.max),
-            onBack ? 0 : jobs.filter((j) => j.aid === a.id && j.pid === i.pid && j.verdict !== 'SYSTEM_ERROR').length,
+            onBack
+              ? 0
+              : jobs.filter(
+                  (j) => j.aid === a.id && j.pid === i.pid && j.verdict !== 'SYSTEM_ERROR',
+                ).length,
             onBack ? (
-              <button disabled><BookOpen />Làm bài</button>
+              <button disabled>
+                <BookOpen />
+                Làm bài
+              </button>
             ) : p && p.status !== 'ARCHIVED' && (!closed || a.review) && a.status !== 'ARCHIVED' ? (
               <Link to={admin ? '/problems/' + p.id : '/assignments/' + id + '/problems/' + p.id}>
                 <BookOpen />
@@ -363,8 +214,10 @@ export function AssignmentDetail({ a, onBack }: { a: Assignment; onBack?: () => 
 }
 export function Grades() {
   const { id } = useParams(),
-    { assignments, admin, users, user, jobs, problems, base } = useApp()
-  const list = assignments.filter((a) => a.status !== 'DRAFT' && (admin || published(a)))
+    { assignments, admin, user, problems, base, classroom, now } = useApp()
+  const grades = useClassQuery<ClassGradeRow[]>('classes/' + classroom!.id + '/grades')
+  if (!grades.value) return <ClassLoad {...grades} />
+  const list = assignments.filter((a) => a.status !== 'DRAFT' && (admin || published(a, now)))
   const a = id ? list.find((a) => a.id === Number(id)) : list[0]
   if (!a)
     return (
@@ -372,9 +225,13 @@ export function Grades() {
         Chưa có bảng điểm được công bố.<Link to={base + '/assignments'}>Bài thực hành</Link>
       </Empty>
     )
-  const rows = (admin ? users.filter((u) => ['ACTIVE', 'LOCKED'].includes(u.status)) : [user]).map(
-    (u) => ({ ...u, ...grade(jobs, a, u.id, admin) }),
-  )
+  const rows = grades.value
+    .filter((r) => r.assignmentId === a.id && (admin || r.studentId === user.id))
+    .map((r) => ({
+      ...r,
+      cells: a.items.map((item) => r.items.find((c) => c.pid === item.pid)),
+      submitted: r.items.some((c) => c.submissionId != null),
+    }))
   const columns = [
     'MSSV',
     'Họ tên',
@@ -382,7 +239,7 @@ export function Grades() {
     'Tổng',
     'Trạng thái',
   ]
-  const temp = rows.some((r) => r.state) || Date.now() < (a.end || a.due)
+  const temp = now < (a.end || a.due)
   async function download() {
     const Excel = await import('exceljs')
     const book = new Excel.Workbook(),
@@ -393,9 +250,11 @@ export function Grades() {
       sheet.addRow([
         r.code,
         r.name,
-        ...r.cells.map((c) => (c.job?.score == null ? null : Number(c.job.score.toFixed(2)))),
-        r.state && !r.submitted ? null : Number(r.total.toFixed(2)),
-        r.state || (!r.submitted ? 'Chưa nộp' : 'Đã chấm'),
+        ...r.cells.map((c) =>
+          c?.submissionId == null || c.score == null ? null : Number(c.score.toFixed(2)),
+        ),
+        r.total == null ? null : Number(r.total.toFixed(2)),
+        !r.submitted ? 'Chưa nộp' : r.total == null ? 'Đang chấm' : 'Đã chấm',
       ]),
     )
     sheet.columns.forEach((c) => {
@@ -413,7 +272,11 @@ export function Grades() {
       <Heading
         title="Bảng điểm"
         hint={
-          temp ? 'Tạm thời · Bài còn mở hoặc đang xử lý' : a.last ? 'Lấy lần cuối' : 'Lấy điểm cao nhất'
+          temp
+            ? 'Tạm thời · Bài còn mở hoặc đang xử lý'
+            : a.last
+              ? 'Lấy lần cuối'
+              : 'Lấy điểm cao nhất'
         }
       >
         {admin && (
@@ -439,21 +302,34 @@ export function Grades() {
           r.name,
           ...r.cells.map((c) => (
             <>
-              {c.job ? <Link to={'/submissions/' + c.job.id}>{scoreText(c.job.score)}</Link> : '—'}
-              <small>{c.state}</small>
+              {c?.submissionId ? (
+                <Link to={'/submissions/' + c.submissionId}>{scoreText(c.score)}</Link>
+              ) : (
+                '—'
+              )}
             </>
           )),
-          r.state && !r.submitted ? '—' : scoreText(r.total),
-          r.state || (r.submitted ? 'Đã chấm' : 'Chưa nộp'),
+          scoreText(r.total),
+          !r.submitted ? 'Chưa nộp' : r.total == null ? 'Đang chấm' : 'Đã chấm',
         ]}
       />
     </>
   )
 }
 export function Rank() {
-  const { ranks, assignments } = useApp(),
+  const { ranks: practice, assignments, classroom } = useApp(),
     [params, set] = useSearchParams()
-  const key = params.get('rank') || '0',
+  const result = useClassQuery<typeof practice>(
+    classroom ? 'classes/' + classroom.id + '/ranking' : '',
+  )
+  if (classroom && !result.value) return <ClassLoad {...result} />
+  const ranks = classroom
+    ? Object.fromEntries(
+        Object.entries(result.value!).filter(([k]) => assignments.some((a) => a.id === Number(k))),
+      )
+    : { '0': practice['0'] || [] }
+  if (!Object.keys(ranks).length) return <Empty>Chưa có xếp hạng được công bố.</Empty>
+  const key = params.get('rank') || Object.keys(ranks)[0],
     a = assignments.find((x) => x.id === Number(key))
   return (
     <>

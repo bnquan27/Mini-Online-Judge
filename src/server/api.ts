@@ -14,6 +14,7 @@ import type { DB } from './db'
 import { registration, profileUpdate, password, email as emailSchema } from '../shared/accounts'
 import { requireClassAccess, requireOpenClass } from './access'
 import { getClassData, gradeRows } from './domain'
+import { registerClassRoutes } from './class-routes'
 const digest = (s = '') => createHash('sha256').update(s).digest('hex')
 const submission = z.object({
   request: z.uuid(),
@@ -186,6 +187,7 @@ export async function api(db: DB, origin = process.env.ORIGIN || 'http://localho
       return resource === 'ranking' ? result.ranks : result.assignments
     })
   }
+  registerClassRoutes(app, db, current)
   app.get('/api/data', async (req) => data(q, await current(req)))
   app.post('/api/problems', async (req) => {
     const user = await current(req, 'teacher')

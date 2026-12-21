@@ -143,7 +143,10 @@ test('AUTH-02 toggles password visibility, routes by role and restores sessions 
     const instructor = await other.newPage()
     await login(instructor, teacherEmail, demoPassword)
     await expect(instructor).toHaveURL(/\/teacher\/dashboard$/)
-    await expect(instructor.getByRole('link', { name: 'Sinh viên', exact: true })).toBeVisible()
+    const classes = instructor.getByRole('link', { name: 'Lớp của tôi', exact: true })
+    await expect(classes).toBeVisible()
+    await expect(classes).toHaveAttribute('href', '/teacher/classes')
+    await expect(instructor.locator('a[href="/teacher/students"]')).toHaveCount(0)
     for (const participant of [page, instructor]) {
       await participant.reload()
       await expect(participant.getByRole('button', { name: 'Đăng xuất' })).toBeVisible()
