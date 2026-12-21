@@ -165,14 +165,17 @@ for (const verdict of ['WA', 'CE'])
     }
   })
 
-for (const width of [390, 1366])
-  test('N17 trạng thái lưu nháp ' + width, async ({ page }) => {
+for (const width of [320, 360, 390, 1366])
+  test('N17 N21 trạng thái lưu nháp ' + width, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 })
     await page.goto('/problems/1')
-    if (width === 390) await page.getByRole('button', { name: 'Mã nguồn' }).click()
+    if (width < 768) await page.getByRole('button', { name: 'Mã nguồn' }).click()
     await page.locator('.monaco-editor').first().click()
     await page.keyboard.insertText('print(4321)')
     const status = page.getByRole('status', { name: 'Đã lưu' })
+    if (width >= 360) {
+      expect(await status.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(12)
+    }
     await expect(status.locator('svg')).toBeInViewport({ ratio: 1 })
     await expect(page.getByTitle('Toàn màn hình')).toBeInViewport({ ratio: 1 })
     await page.evaluate(() => {

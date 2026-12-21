@@ -221,13 +221,17 @@ export function Grid<T>({
   }, [term])
   const termToMatch = debounced.trim().toLowerCase()
   const id = searchId && /^#?(\d+)$/.exec(termToMatch)?.[1]
-  const byId = id && searchId && (termToMatch.startsWith('#') || items.some((x) => searchId(x) === Number(id)))
-  const rows = items.filter(
-    (x) =>
-      (byId && searchId
-        ? searchId(x) === Number(id)
-        : !search || search(x).toLowerCase().includes(termToMatch)) &&
-      Object.entries(filters).every(([k, f]) => !params.get(k) || params.get(k) === f(x)),
+  const options = Object.entries(filters).map(([k, f]) => {
+    const values = new Set(items.map(f).filter(Boolean))
+    const selected = params.get(k) || ''
+    return { k, f, values, value: values.has(selected) ? selected : '' }
+  })
+  const filtered = items.filter((x) => options.every(({ f, value }) => !value || value === f(x)))
+  const byId = id && searchId && (termToMatch.startsWith('#') || filtered.some((x) => searchId(x) === Number(id)))
+  const rows = filtered.filter((x) =>
+    byId && searchId
+      ? searchId(x) === Number(id)
+      : !search || search(x).toLowerCase().includes(termToMatch),
   )
   const pages = Math.max(1, Math.ceil(rows.length / 12)),
     page = Math.min(pages, Math.max(1, Number(params.get('page')) || 1))
@@ -250,15 +254,15 @@ export function Grid<T>({
               />
             </label>
           )}
-          {Object.entries(filters).map(([k, f]) => (
+          {options.map(({ k, values, value }) => (
             <select
               aria-label={k}
               key={k}
-              value={params.get(k) || ''}
+              value={value}
               onChange={(e) => change(k, e.target.value)}
             >
               <option value="">{k}</option>
-              {[...new Set(items.map(f))].filter(Boolean).map((v) => (
+              {[...values].map((v) => (
                 <option key={v} value={v}>
                   {filterLabels?.[k]?.(v) ?? labels[v] ?? v}
                 </option>

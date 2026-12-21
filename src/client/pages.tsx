@@ -118,7 +118,7 @@ export function HistoryPage() {
   const classNames = new Map(classes?.map((c) => [c.id, c.name]))
   const sources = new Map(assignments.map((a) => [
     String(a.id),
-    (classNames.get(a.classId) || 'Lớp #' + a.classId) + ' · ' + a.title + ' (#' + a.id + ')',
+    '#' + a.id + ' · ' + (classNames.get(a.classId) || 'Lớp #' + a.classId) + ' · ' + a.title,
   ]))
   sources.set('practice', 'Luyện tập')
   return (

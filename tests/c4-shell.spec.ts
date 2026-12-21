@@ -360,3 +360,54 @@ for (const role of ['instructor', 'student'])
     await page.reload()
     await expect(page.locator('tbody a')).toHaveText('#904')
   })
+
+for (const role of ['instructor', 'student'])
+  for (const issue of ['N18', 'N19', 'N20'])
+    test(issue + ' nguồn bài ' + role, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 })
+      const classes = ['A', 'B'].map((group, i) => ({
+        ...classroom,
+        id: 21 + i,
+        name: 'Lập trình và cấu trúc dữ liệu học kỳ một · Nhóm ' + group,
+      }))
+      const assignments = classes.map((c, i) => ({ id: 31 + i, title: 'Tuần 1', classId: c.id }))
+      const jobs = assignments.map((a, i) => ({
+        aid: a.id,
+        id: i ? 9012 : 901,
+        title: i ? 'LC 901' : 'Đề A',
+        name: 'Minh An',
+        created: Date.now(),
+        score: 1,
+        language: 'py',
+        verdict: 'AC',
+      }))
+      await account(page, role, { classes, assignments, jobs })
+      const url = role === 'student' ? '/submissions' : '/teacher/submissions'
+      await page.goto(url + (issue === 'N19' ? '?' + new URLSearchParams({ 'Nguồn bài': 'Tuần 1' }) : ''))
+      const source = page.getByLabel('Nguồn bài')
+      const rows = page.locator('tbody a')
+      await expect(source.locator('option')).toHaveCount(3)
+      if (issue === 'N19') {
+        await expect(source).toHaveValue('')
+        await expect(rows).toHaveCount(2, { timeout: 2000 })
+        await source.selectOption('32')
+        await page.reload()
+        await expect(source).toHaveValue('32')
+        await expect(rows).toHaveText('#9012')
+      } else if (issue === 'N20') {
+        for (const key of ['31', '32']) {
+          await source.selectOption(key)
+          await expect(source.locator('option:checked')).toHaveText(new RegExp('^#' + key + ' '), { timeout: 2000 })
+          expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+        }
+      } else {
+        await source.selectOption('32')
+        const search = page.getByRole('searchbox')
+        await search.fill('#901')
+        await expect(rows).toHaveCount(0)
+        await search.fill('901')
+        await expect(rows).toHaveText('#9012', { timeout: 2000 })
+        await source.selectOption('')
+        await expect(rows).toHaveText('#901')
+      }
+    })

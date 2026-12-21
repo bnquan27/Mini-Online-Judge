@@ -1026,8 +1026,14 @@ article ol {
     background: #070d2080;
     border: none;
   }
-  .tabs small {
-    font-size: 0;
+  .tabs .draftSaved {
+    margin-left: 8px;
+    font-size: 12px;
+  }
+  @media (max-width: 359px) {
+    .tabs .draftSaved {
+      font-size: 0;
+    }
   }
 }
 @media (max-width: 767px) {
