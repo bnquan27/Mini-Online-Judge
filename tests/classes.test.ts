@@ -1,5 +1,6 @@
 import { beforeAll, afterAll, expect, test } from 'vitest'
 import Fastify from 'fastify'
+import rate from '@fastify/rate-limit'
 import { sql } from 'drizzle-orm'
 import { ZodError } from 'zod'
 import { connect } from '../src/server/db'
@@ -27,6 +28,7 @@ beforeAll(async () => {
   app.setErrorHandler((e: Error & { statusCode?: number }, _, res) =>
     res.status(e instanceof ZodError ? 400 : e.statusCode || 500).send({ message: e.message }),
   )
+  await app.register(rate, { global: false })
   registerClassRoutes(app, db, async (req) => accounts[Number(req.headers.actor)])
   await app.ready()
 }, 30000)
@@ -139,4 +141,25 @@ test('B4/B7 · lớp ẩn, kiểm tra trước Excel không ghi và khớp cả 
   await call(0, a + '/invite', rows[0])
   await call(0, a + '/invite', rows[0], 409)
   expect((await call(4, 'invitations'))[0].classroom.code).toBe('SECRET')
+})
+
+test('B7 · giữ giới hạn 60 lời mời mỗi phút sau khi xem trước Excel', async () => {
+  const path = await create()
+  await db.q(sql`insert into users(code,name,email,hash,role,status)
+    select 'ROW'||i,'Student '||i,'row'||i||'@example.org','test','student','ACTIVE'
+    from generate_series(1,61) as i`)
+  const rows = Array.from({ length: 61 }, (_, i) => ({ code: 'ROW' + (i + 1) }))
+  const preview = await call(0, path + '/invite/preview', { rows })
+  expect(preview.map((r: { message: string | null }) => r.message)).toEqual(rows.map(() => null))
+  for (const [i, payload] of rows.entries()) {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/' + path + '/invite',
+      headers: { actor: '0' },
+      remoteAddress: '192.0.2.1',
+      payload,
+    })
+    expect(response.statusCode).toBe(i < 60 ? 200 : 429)
+  }
+  expect((await call(0, path + '/members?status=INVITED')).total).toBe(60)
 })

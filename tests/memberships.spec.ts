@@ -53,6 +53,8 @@ test('B7 · chỉ gửi dòng Excel hợp lệ một lần và xuất đúng th�
     ['MSSV', 'Email'],
     ['SV01', ''],
     ['SV02', ''],
+    ['SV03', ''],
+    ['SV04', ''],
     ['SV01', ''],
   ])
   const received: unknown[] = []
@@ -61,12 +63,15 @@ test('B7 · chỉ gửi dòng Excel hợp lệ một lần và xuất đúng th�
       json: [
         { message: null },
         { message: 'Đã tham gia lớp.' },
+        { message: null },
+        { message: null },
         { message: 'Trùng sinh viên trong tệp.' },
       ],
     }),
   )
   await page.route('**/api/classes/21/invite', (r) => {
     received.push(r.request().postDataJSON())
+    if (received.length === 2) return r.fulfill({ status: 429, json: { message: 'Rate limit' } })
     return r.fulfill({ json: { status: 'INVITED' } })
   })
   await page.goto('/teacher/classes/21/members')
@@ -78,19 +83,20 @@ test('B7 · chỉ gửi dòng Excel hợp lệ một lần và xuất đúng th�
   await output.xlsx.readFile(await file.path())
   expect(output.worksheets[0].getCell('A2').value).toBe('SV08')
   await page.getByRole('button', { name: 'Mời từ Excel' }).click()
-  await page
-    .locator('input[type=file]')
-    .setInputFiles({
-      name: 'lop.xlsx',
-      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      buffer: Buffer.from(await input.xlsx.writeBuffer()),
-    })
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'lop.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: Buffer.from(await input.xlsx.writeBuffer()),
+  })
   await expect(page.getByText('Đã tham gia lớp.')).toBeVisible()
   await expect(page.getByText('Trùng sinh viên trong tệp.')).toBeVisible()
   expect(received).toEqual([])
-  await page.getByRole('button', { name: 'Gửi 1 lời mời' }).click()
-  await expect(page.getByText('Đã gửi')).toBeVisible()
-  expect(received).toEqual([{ code: 'SV01' }])
+  await page.getByRole('button', { name: 'Gửi 3 lời mời' }).click()
+  await expect(page.getByText(/Thử lại sau một phút/)).toBeVisible()
+  expect(received).toEqual([{ code: 'SV01' }, { code: 'SV03' }])
+  await page.getByRole('button', { name: 'Gửi 2 lời mời' }).click()
+  await expect(page.getByText('Đã gửi', { exact: true })).toHaveCount(3)
+  expect(received).toEqual([{ code: 'SV01' }, { code: 'SV03' }, { code: 'SV03' }, { code: 'SV04' }])
   await expect(page.getByRole('button', { name: /Gửi .* lời mời/ })).toBeDisabled()
 })
 
@@ -129,6 +135,14 @@ test('B6/B7 · bảng điểm lấy đúng bài, xuất Excel và giữ tên ẩ
           total: 8.25,
           items: [{ pid: 1, score: 8.25, submissionId: 88 }],
         },
+        {
+          studentId: 10,
+          name: 'An',
+          code: 'SV10',
+          assignmentId: 12,
+          total: 0,
+          items: [{ pid: 1, score: 0, submissionId: null }],
+        },
         { studentId: 9, name: 'Lệch bài', code: 'SV09', assignmentId: 13, total: 0, items: [] },
       ],
     }),
@@ -147,7 +161,9 @@ test('B6/B7 · bảng điểm lấy đúng bài, xuất Excel và giữ tên ẩ
   await page.getByRole('button', { name: 'Xuất Excel' }).click()
   const book = new Workbook()
   await book.xlsx.readFile(await (await pending).path())
-  expect(book.worksheets[0].rowCount).toBe(3)
+  expect(book.worksheets[0].rowCount).toBe(4)
+  expect(book.worksheets[0].getCell('C4').value).toBeNull()
+  expect(book.worksheets[0].getCell('E4').value).toBe('Chưa nộp')
   expect(book.worksheets[0].getCell('D3').value).toBe(8.25)
   await page.getByRole('navigation', { name: 'Điều hướng lớp' }).getByText('Xếp hạng').click()
   await expect(page.getByText('Ẩn danh 7')).toBeVisible()

@@ -103,6 +103,11 @@ function ImportInvitations({ path, close, reload }: Props) {
       try {
         await api(path + '/invite', row.identity)
       } catch (e) {
+        if ((e as { status?: number }).status === 429) {
+          throw Error(
+            'Đã đạt giới hạn gửi lời mời. Thử lại sau một phút để gửi tiếp các dòng còn lại.',
+          )
+        }
         message = (e as Error).message
       }
       setRows((old) => old.map((r) => (r.line === row.line ? { ...r, message } : r)))

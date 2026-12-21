@@ -117,3 +117,79 @@ test('B3 · tải lại quan hệ khi xin và mời đồng thời', async ({ pa
   await expect(page.getByRole('link', { name: 'Xem lời mời' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Xin vào lớp' })).toHaveCount(0)
 })
+
+test('B8 · hai giảng viên và một sinh viên tham gia hai lớp qua ba phiên thật', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const student = await browser.newPage({ baseURL, viewport: { width: 768, height: 900 } })
+  const other = await browser.newPage({ baseURL })
+  const tag = crypto.randomUUID().slice(0, 8)
+  const name = 'Đại số ' + tag
+  const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true })
+  try {
+    await page.setViewportSize({ width: 1366, height: 768 })
+    for (const [p, role] of [
+      [page, 'instructor'],
+      [student, 'student'],
+      [other, 'instructor'],
+    ] as const) {
+      const response = await p.request.post('/api/auth/register', {
+        headers: { Origin: new URL(baseURL!).origin },
+        data: {
+          name: role + ' ' + tag,
+          role,
+          email: (p === other ? 'other' : role) + tag + '@example.org',
+          password: 'Password1!',
+          ...(role === 'student' ? { code: tag } : {}),
+        },
+      })
+      await expect(response).toBeOK()
+    }
+    await page.goto('/teacher/classes/new')
+    await page.getByLabel('Tên lớp').fill(name)
+    await button(page, 'Tạo lớp').click()
+    await expect(page.getByRole('heading', { name })).toBeVisible()
+    const url = new URL(page.url()).pathname.replace('/teacher', '')
+    await expect((await student.request.get('/api' + url)).status()).toBe(403)
+    await expect((await other.request.get('/api' + url)).status()).toBe(403)
+    await other.goto('/teacher/classes/new')
+    await other.getByLabel('Tên lớp').fill('Giải tích ' + tag)
+    await button(other, 'Tạo lớp').click()
+    await other.getByRole('link', { name: 'Quản lý thành viên' }).click()
+    await button(other, 'Mời sinh viên').click()
+    await other.getByLabel('MSSV hoặc email').fill(tag)
+    await button(other, 'Gửi lời mời').click()
+    await expect(button(other, 'Gửi lời mời')).toHaveCount(0)
+    await student.goto('/classes/invitations')
+    await button(student, 'Chấp nhận').click()
+    await expect(button(student, 'Chấp nhận')).toHaveCount(0)
+    await student.goto('/classes/discover')
+    await student.getByLabel('Tìm lớp').fill(name)
+    await button(student, 'Tìm kiếm').click()
+    await student
+      .locator('section')
+      .filter({ hasText: name })
+      .getByRole('button', { name: 'Xin vào lớp' })
+      .click()
+    await expect(button(student, 'Hủy yêu cầu')).toBeVisible()
+    await page.getByRole('link', { name: 'Quản lý thành viên' }).click()
+    await button(page, 'Chờ duyệt').click()
+    await button(page, 'Duyệt').click()
+    await button(page, 'Xác nhận').click()
+    await expect(page.getByText(/Duyệt thành công/)).toBeVisible()
+    await student.goto('/classes')
+    await student.getByRole('link', { name: /Giải tích/ }).click()
+    await expect(student.getByRole('heading', { name: 'Giải tích ' + tag })).toBeVisible()
+    await student.goto(url)
+    await expect(student.getByText('Giải tích ' + tag)).toHaveCount(0)
+    await expect(student.getByRole('heading', { name })).toBeVisible()
+    await button(student, 'Rời lớp').click()
+    await button(student, 'Xác nhận').click()
+    await expect(student).toHaveURL(/\/classes$/)
+    await expect((await student.request.get('/api' + url)).status()).toBe(403)
+  } finally {
+    await Promise.all([student.close(), other.close()])
+  }
+})

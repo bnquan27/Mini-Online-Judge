@@ -1,3 +1,4 @@
+import type { ClassGradeRow } from '../shared/classes'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   BookOpen,
@@ -214,16 +215,7 @@ export function AssignmentDetail({ a, onBack }: { a: Assignment; onBack?: () => 
 export function Grades() {
   const { id } = useParams(),
     { assignments, admin, user, problems, base, classroom, now } = useApp()
-  const grades = useClassQuery<
-    {
-      studentId: number
-      name: string
-      code: string
-      assignmentId: number
-      total: number | null
-      items: { pid: number; score: number | null; submissionId: number | null }[]
-    }[]
-  >('classes/' + classroom!.id + '/grades')
+  const grades = useClassQuery<ClassGradeRow[]>('classes/' + classroom!.id + '/grades')
   if (!grades.value) return <ClassLoad {...grades} />
   const list = assignments.filter((a) => a.status !== 'DRAFT' && (admin || published(a, now)))
   const a = id ? list.find((a) => a.id === Number(id)) : list[0]
@@ -258,7 +250,9 @@ export function Grades() {
       sheet.addRow([
         r.code,
         r.name,
-        ...r.cells.map((c) => (c?.score == null ? null : Number(c.score.toFixed(2)))),
+        ...r.cells.map((c) =>
+          c?.submissionId == null || c.score == null ? null : Number(c.score.toFixed(2)),
+        ),
         r.total == null ? null : Number(r.total.toFixed(2)),
         !r.submitted ? 'Chưa nộp' : r.total == null ? 'Đang chấm' : 'Đã chấm',
       ]),
