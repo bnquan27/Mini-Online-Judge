@@ -1,3 +1,4 @@
+import * as Dialog from '@radix-ui/react-dialog'
 import { createRoot } from 'react-dom/client'
 import { useState, useEffect, useRef, lazy, Suspense } from 'react'
 import {
@@ -45,7 +46,11 @@ import '@fontsource/be-vietnam-pro/700.css'
 import '@fontsource/jetbrains-mono/400.css'
 import './style.css'
 const Workspace = lazy(() => import('./workspace'))
-const skeleton = <div className="loading" aria-label="Đang tải" />
+const skeleton = (
+  <div className="loading" role="status">
+    Đang tải…
+  </div>
+)
 function LegacyAssignment({ grades = false, edit = false }: { grades?: boolean; edit?: boolean }) {
   const { base, assignments, classes } = useApp(),
     { id } = useParams()
@@ -69,11 +74,7 @@ function LegacyAssignment({ grades = false, edit = false }: { grades?: boolean; 
 function OwnedProblemForm() {
   const { problems, user } = useApp(),
     { id } = useParams()
-  return problems.some((p) => p.id === Number(id) && p.ownerId === user.id) ? (
-    <ProblemForm />
-  ) : (
-    <Missing />
-  )
+  return problems.some((p) => p.id === Number(id) && p.ownerId === user.id) ? <ProblemForm /> : <Missing />
 }
 function ClassAssignmentForm() {
   const { classroom, assignments } = useApp(),
@@ -90,6 +91,16 @@ function App() {
   const [dark, theme] = useState(localStorage.theme === 'dark'),
     [mini, collapse] = useState(false),
     [open, menu] = useState(false)
+  const [mobile, setMobile] = useState(innerWidth < 900)
+  useEffect(() => {
+    const query = matchMedia('(max-width: 899px)')
+    function resize() {
+      setMobile(query.matches)
+      menu(false)
+    }
+    query.addEventListener('change', resize)
+    return () => query.removeEventListener('change', resize)
+  }, [])
   const path = useLocation().pathname,
     nav = useNavigate()
   const admin = u?.role === 'instructor',
@@ -197,48 +208,63 @@ function App() {
     ['leaderboard', 'Xếp hạng', Trophy],
   ] as const
   const label =
-    path === '/profile'
-      ? 'Hồ sơ cá nhân'
-      : links.findLast(([k]) => path.startsWith(base + '/' + k))?.[1]
+    path === '/profile' ? 'Hồ sơ cá nhân' : links.findLast(([k]) => path.startsWith(base + '/' + k))?.[1]
+  const sidebar = (
+    <aside {...(mobile ? {} : { id: 'sidebar' })}>
+      {mobile && <Dialog.Title className="sr-only">Menu chính</Dialog.Title>}
+      {mobile && <Dialog.Close>Đóng menu</Dialog.Close>}
+      <Brand />
+      <nav onClick={() => menu(false)}>
+        {links.map(([k, name, Icon]) => (
+          <NavLink key={k} end={k === 'classes'} title={name} to={base + '/' + k}>
+            <Icon />
+            <span>{name}</span>
+            {k === 'classes/invitations' && !!data.invitationCount && <b>{data.invitationCount}</b>}
+            {(k === 'classes/requests' || (admin && k === 'classes')) && !!data.requestCount && (
+              <b>{data.requestCount}</b>
+            )}
+          </NavLink>
+        ))}
+      </nav>
+      <NavLink onClick={() => menu(false)} to="/profile" title="Hồ sơ cá nhân">
+        <UserRound />
+        <span>Hồ sơ cá nhân</span>
+      </NavLink>
+      <button onClick={logout} title="Đăng xuất">
+        <LogOut />
+        <span>Đăng xuất</span>
+      </button>
+    </aside>
+  )
   return (
     <Context.Provider value={{ ...data, user: u, admin, base, dark, refresh, logout }}>
       <div className={workspace ? 'ide' : 'shell ' + (mini ? 'mini ' : '') + (open ? 'show' : '')}>
         {!workspace && (
           <>
-            <aside>
-              <Brand />
-              <nav>
-                {links.map(([k, name, Icon]) => (
-                  <NavLink key={k} end={k === 'classes'} title={name} to={base + '/' + k}>
-                    <Icon />
-                    <span>{name}</span>
-                    {k === 'classes/invitations' && !!data.invitationCount && (
-                      <b>{data.invitationCount}</b>
-                    )}
-                    {(k === 'classes/requests' || (admin && k === 'classes')) &&
-                      !!data.requestCount && <b>{data.requestCount}</b>}
-                  </NavLink>
-                ))}
-              </nav>
-              <NavLink to="/profile" title="Hồ sơ cá nhân">
-                <UserRound />
-                <span>Hồ sơ cá nhân</span>
-              </NavLink>
-              <button onClick={logout} title="Đăng xuất">
-                <LogOut />
-                <span>Đăng xuất</span>
-              </button>
-            </aside>
-            {open && (
-              <button aria-label="Đóng menu" className="shade" onClick={() => menu(false)} />
-            )}
+            {!mobile && sidebar}
             <header>
-              <button
-                aria-label="Thu gọn thanh bên"
-                onClick={() => (innerWidth < 900 ? menu(!open) : collapse(!mini))}
-              >
-                {innerWidth < 900 ? <Menu /> : <PanelLeft />}
-              </button>
+              {mobile ? (
+                <Dialog.Root open={open} onOpenChange={menu}>
+                  <Dialog.Trigger aria-label="Mở menu">
+                    <Menu />
+                  </Dialog.Trigger>
+                  <Dialog.Portal>
+                    <Dialog.Overlay className="shade" />
+                    <Dialog.Content asChild aria-describedby={undefined}>
+                      {sidebar}
+                    </Dialog.Content>
+                  </Dialog.Portal>
+                </Dialog.Root>
+              ) : (
+                <button
+                  aria-label={mini ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
+                  aria-expanded={!mini}
+                  aria-controls="sidebar"
+                  onClick={() => collapse(!mini)}
+                >
+                  <PanelLeft />
+                </button>
+              )}
               <span className="crumb">
                 {admin ? 'Giảng viên' : 'Sinh viên'}
                 <ChevronRight />
@@ -246,7 +272,7 @@ function App() {
               </span>
               <div className="grow" />
               {toggle}
-              <Link className="identity" to="/profile">
+              <Link aria-label={'Hồ sơ của ' + u.name} className="identity" to="/profile">
                 <i>{u.name.trim().split(/\s+/).at(-1)?.[0] || '?'}</i>
                 <span>
                   {u.name}

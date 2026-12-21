@@ -60,10 +60,6 @@ export function Profile() {
               {initial}
             </div>
             <h2>{user.name}</h2>
-            <p className="profileSub">
-              {user.code && `${user.code} · `}
-              {roleLabel}
-            </p>
             <div className="profileBadges">
               <Badge value={user.status} />
               <span className="badge profileRole">
@@ -87,13 +83,6 @@ export function Profile() {
                 Họ và tên
               </dt>
               <dd>{user.name}</dd>
-            </div>
-            <div>
-              <dt>
-                <ShieldCheck />
-                Vai trò
-              </dt>
-              <dd>{roleLabel}</dd>
             </div>
             <div>
               <dt>
@@ -235,6 +224,7 @@ export function Profile() {
                       maxLength={128}
                       type={showPassword ? 'text' : 'password'}
                       name="password"
+                      aria-describedby="new-password-hint"
                       autoComplete="new-password"
                       placeholder="Tối thiểu 8 ký tự"
                       value={newPassword}
@@ -248,11 +238,13 @@ export function Profile() {
                     <button
                       type="button"
                       aria-label="Hiện hoặc ẩn mật khẩu"
+                      aria-pressed={showPassword}
                       onClick={() => setShowPassword((v) => !v)}
                     >
                       {showPassword ? <EyeOff /> : <Eye />}
                     </button>
                   </div>
+                  <small id="new-password-hint">Tối thiểu 8 ký tự.</small>
                 </label>
 
                 <label>

@@ -121,15 +121,8 @@ export function Badge({ value }: { value: string }) {
     </span>
   )
 }
-export function Modal({
-  title,
-  children,
-  close,
-}: {
-  title: string
-  children: ReactNode
-  close: () => void
-}) {
+export function Modal({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
+  const [trigger] = useState(() => document.activeElement)
   return (
     <Dialog.Root
       open
@@ -139,7 +132,16 @@ export function Modal({
     >
       <Dialog.Portal>
         <Dialog.Overlay className="shade" />
-        <Dialog.Content className="dialog panel" aria-describedby={undefined}>
+        <Dialog.Content
+          onCloseAutoFocus={(e) => {
+            if (trigger instanceof HTMLElement && trigger.isConnected) {
+              e.preventDefault()
+              trigger.focus()
+            }
+          }}
+          className="dialog panel"
+          aria-describedby={undefined}
+        >
           <div className="row between">
             <Dialog.Title>{title}</Dialog.Title>
             <Dialog.Close aria-label="Đóng">
@@ -152,15 +154,7 @@ export function Modal({
     </Dialog.Root>
   )
 }
-export function Heading({
-  title,
-  hint,
-  children,
-}: {
-  title: string
-  hint?: string
-  children?: ReactNode
-}) {
+export function Heading({ title, hint, children }: { title: string; hint?: string; children?: ReactNode }) {
   return (
     <div className="row between heading">
       <div>
@@ -279,7 +273,9 @@ export function Grid<T>({
               {rows.slice((page - 1) * 12, page * 12).map((v, i) => (
                 <tr key={i} className={action ? 'clickable' : ''} onClick={() => action?.(v)}>
                   {render(v).map((cell, k) => (
-                    <td key={k}>{cell}</td>
+                    <td key={k} data-label={columns[k]}>
+                      {cell}
+                    </td>
                   ))}
                 </tr>
               ))}
@@ -362,7 +358,9 @@ export function ClassLoad({ error, retry }: { error?: string; retry: () => void 
       <Button onClick={retry}>Thử lại</Button>
     </Empty>
   ) : (
-    <div className="loading" aria-label="Đang tải" />
+    <div className="loading" role="status">
+      Đang tải…
+    </div>
   )
 }
 

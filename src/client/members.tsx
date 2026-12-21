@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom'
 import { useState } from 'react'
 import {
   api,
@@ -122,9 +123,11 @@ function ImportInvitations({ path, close, reload }: Props) {
       }}
     >
       <div className="stack">
-        <label>
-          Chọn tệp .xlsx có cột MSSV hoặc Email
+        <label className="excelPicker">
+          Tệp .xlsx có cột MSSV hoặc Email
+          <span className="btn">Chọn tệp</span>
           <input
+            className="sr-only"
             type="file"
             accept=".xlsx"
             disabled={action.busy}
@@ -158,9 +161,11 @@ function ImportInvitations({ path, close, reload }: Props) {
             </table>
           </div>
         )}
-        <Button disabled={action.busy || !pending.length} onClick={() => void action.run(send)}>
-          Gửi {pending.length} lời mời
-        </Button>
+        {!!rows.length && (
+          <Button disabled={action.busy || !pending.length} onClick={() => void action.run(send)}>
+            Gửi {pending.length} lời mời
+          </Button>
+        )}
       </div>
     </Modal>
   )
@@ -168,7 +173,10 @@ function ImportInvitations({ path, close, reload }: Props) {
 
 export function ClassMembers() {
   const { classroom, refresh } = useApp()
-  const [tab, setTab] = useState<keyof typeof tabs>('ACTIVE'),
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState<keyof typeof tabs>(
+      params.get('status') === 'REQUESTED' ? 'REQUESTED' : 'ACTIVE',
+    ),
     [query, search] = useState(''),
     [page, setPage] = useState(1)
   const [dialog, show] = useState<'single' | 'excel'>()
@@ -305,10 +313,20 @@ export function ClassMembers() {
       {!data.value ? (
         <ClassLoad {...data} />
       ) : !members.length ? (
-        <Empty>Không có sinh viên phù hợp.</Empty>
+        <Empty>
+          {query.trim()
+            ? 'Không có sinh viên phù hợp.'
+            : tab === 'ACTIVE'
+              ? active
+                ? 'Lớp chưa có sinh viên. Chọn “Mời sinh viên” để gửi lời mời.'
+                : 'Lớp chưa có sinh viên.'
+              : tab === 'REQUESTED'
+                ? 'Không có yêu cầu chờ duyệt.'
+                : 'Không có lời mời đang chờ.'}
+        </Empty>
       ) : (
         <div className="pane overflow-auto">
-          <table>
+          <table className="memberTable">
             <thead>
               <tr>
                 <th>MSSV</th>
@@ -320,7 +338,7 @@ export function ClassMembers() {
             <tbody>
               {members.map((m) => (
                 <tr key={m.studentId}>
-                  <td>
+                  <td data-label="MSSV">
                     {tab === 'REQUESTED' && active && (
                       <input
                         type="checkbox"
@@ -337,9 +355,9 @@ export function ClassMembers() {
                     )}
                     {m.code}
                   </td>
-                  <td>{m.name}</td>
-                  <td>{m.email}</td>
-                  <td>
+                  <td data-label="Họ tên">{m.name}</td>
+                  <td data-label="Email">{m.email}</td>
+                  <td data-label="Thao tác">
                     {active && (
                       <div className="row">
                         {tab === 'REQUESTED' ? (

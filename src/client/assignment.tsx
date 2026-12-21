@@ -20,6 +20,7 @@ export function AssignmentForm() {
   const [target, setTarget] = useState(original.classId)
   const [a, set] = useState(original),
     [query, search] = useState(''),
+    [page, setPage] = useState(1),
     [preview, setPreview] = useState(false),
     drag = useRef(0)
   const { busy, run, error } = useAction()
@@ -27,6 +28,16 @@ export function AssignmentForm() {
   if (id && (!original.id || (classId && original.classId !== Number(classId)))) return <Missing />
   if (preview) return <AssignmentDetail a={a} onBack={() => setPreview(false)} />
   const locked = a.status !== 'DRAFT'
+  const choices = problems.filter(
+    (p) =>
+      p.ownerId === user.id &&
+      ['PUBLIC', 'PRIVATE'].includes(p.status) &&
+      !a.items.some((i) => i.pid === p.id) &&
+      p.title.toLowerCase().includes(query.trim().toLowerCase()),
+  )
+  const pageSize = 10
+  const pages = Math.max(1, Math.ceil(choices.length / pageSize))
+  const current = Math.min(page, pages)
   function edit(patch: Partial<Assignment>) {
     set({ ...a, ...patch })
   }
@@ -236,23 +247,32 @@ export function AssignmentForm() {
               <input
                 placeholder="Tìm đề đã xuất bản"
                 value={query}
-                onChange={(e) => search(e.target.value)}
+                onChange={(e) => {
+                  search(e.target.value)
+                  setPage(1)
+                }}
               />
-              <div className="row">
-                {problems
-                  .filter(
-                    (p) =>
-                      p.ownerId === user.id &&
-                      ['PUBLIC', 'PRIVATE'].includes(p.status) &&
-                      !a.items.some((i) => i.pid === p.id) &&
-                      p.title.toLowerCase().includes(query.toLowerCase()),
-                  )
-                  .map((p) => (
-                    <button key={p.id} onClick={() => edit({ items: [...a.items, { pid: p.id, max: 10 }] })}>
-                      <Plus />
-                      {p.title}
-                    </button>
-                  ))}
+              {pages > 1 && (
+                <div className="problemPages row">
+                  <button disabled={current === 1} onClick={() => setPage(current - 1)}>
+                    Trang trước
+                  </button>
+                  <span aria-live="polite">
+                    {current} / {pages}
+                  </span>
+                  <button disabled={current === pages} onClick={() => setPage(current + 1)}>
+                    Trang sau
+                  </button>
+                </div>
+              )}
+              <div className="problemChoices stack">
+                {choices.slice((current - 1) * pageSize, current * pageSize).map((p) => (
+                  <button key={p.id} onClick={() => edit({ items: [...a.items, { pid: p.id, max: 10 }] })}>
+                    <Plus />
+                    {p.title}
+                  </button>
+                ))}
+                {!choices.length && <span>Không còn đề phù hợp.</span>}
               </div>
             </>
           )}

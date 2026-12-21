@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router-dom'
 import { ArrowRight, BookOpen, Plus, Search, Users } from 'lucide-react'
 import {
   api,
+  date,
   ClassLoad,
   Context,
   Modal,
@@ -18,11 +19,19 @@ import {
 } from './ui'
 
 export function ClassesPage({ dashboard = false }: { dashboard?: boolean }) {
-  const { classes: list = [], admin, user, base, invitationCount, requestCount } = useApp()
+  const { classes: list = [], admin, user, base, invitationCount, requestCount, assignments, now } = useApp()
   const query = useClassQuery<ClassSummary[]>(list.length ? 'classes' : '')
   const classes = query.value ?? []
   const [search, setSearch] = useState('')
   const [archived, showArchived] = useState(false)
+  const upcoming = assignments
+    .filter(
+      (a) =>
+        a.status === 'ASSIGNED' &&
+        a.due > now &&
+        classes.some((c) => c.id === a.classId && c.status === 'ACTIVE'),
+    )
+    .sort((a, b) => a.due - b.due)
   const visible = classes.filter(
     (c) =>
       (c.status === 'ARCHIVED') === archived &&
@@ -51,6 +60,30 @@ export function ClassesPage({ dashboard = false }: { dashboard?: boolean }) {
         </Link>
       </Heading>
       <div className="stack">
+        {dashboard && classes.length > 0 && (
+          <section className="panel stack nextWork">
+            {admin && (
+              <>
+                <h2>Yêu cầu chờ duyệt · {requestCount || 0}</h2>
+                {!!requestCount &&
+                  classes
+                    .filter((c) => c.status === 'ACTIVE')
+                    .map((c) => (
+                      <Link key={c.id} to={base + '/classes/' + c.id + '/members?status=REQUESTED'}>
+                        Xem yêu cầu chờ duyệt · {c.name}
+                      </Link>
+                    ))}
+              </>
+            )}
+            {upcoming.length ? (
+              <Link to={base + '/classes/' + upcoming[0].classId + '/assignments/' + upcoming[0].id}>
+                Hạn gần nhất · {date(upcoming[0].due)} · {upcoming[0].title}
+              </Link>
+            ) : (
+              <p>Chưa có bài thực hành sắp đến hạn.</p>
+            )}
+          </section>
+        )}
         {!admin && dashboard && (
           <div className="row">
             <Link to="/classes/invitations">Lời mời ({invitationCount || 0})</Link>
@@ -95,24 +128,28 @@ export function ClassesPage({ dashboard = false }: { dashboard?: boolean }) {
               </Empty>
             ) : (
               <div className="class-grid">
-                {visible.map((c) => (
-                  <Link className="panel class-card" key={c.id} to={base + '/classes/' + c.id}>
-                    <div className="row between">
-                      <strong>{c.code}</strong>
-                      <ArrowRight size={18} />
-                    </div>
-                    <h2>{c.name}</h2>
-                    <p>
-                      {c.instructorName}
-                      {c.semester && ' · ' + c.semester}
-                    </p>
-                    <div className="row">
-                      <Users size={16} />
-                      {c.memberCount} sinh viên
-                      {c.visibility === 'INVITE_ONLY' && ' · Chỉ theo lời mời'}
-                    </div>
-                  </Link>
-                ))}
+                {visible.map((c) => {
+                  const next = upcoming.find((a) => a.classId === c.id)
+                  return (
+                    <Link className="panel class-card" key={c.id} to={base + '/classes/' + c.id}>
+                      <div className="row between">
+                        <strong>{c.code}</strong>
+                        <ArrowRight size={18} />
+                      </div>
+                      <h2>{c.name}</h2>
+                      {next && <b>Hạn gần nhất · {date(next.due)}</b>}
+                      <p>
+                        {c.instructorName}
+                        {c.semester && ' · ' + c.semester}
+                      </p>
+                      <div className="row">
+                        <Users size={16} />
+                        {c.memberCount} sinh viên
+                        {c.visibility === 'INVITE_ONLY' && ' · Chỉ theo lời mời'}
+                      </div>
+                    </Link>
+                  )
+                })}
               </div>
             )}
           </>

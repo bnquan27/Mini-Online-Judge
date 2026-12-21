@@ -1,0 +1,211 @@
+import { test, expect, type Page } from '@playwright/test'
+
+async function account(page: Page, role: string, data = {}) {
+  await page.route('**/api/me', (r) =>
+    r.fulfill({ json: { id: 7, name: 'Minh An', role, status: 'ACTIVE' } }),
+  )
+  await page.route('**/api/data', (r) =>
+    r.fulfill({
+      json: {
+        classes: [],
+        jobs: [],
+        assignments: [],
+        problems: [],
+        ranks: {},
+        users: [],
+        now: Date.now(),
+        ...data,
+      },
+    }),
+  )
+}
+
+for (const role of ['student', 'instructor']) {
+  for (const [width, height] of [
+    [390, 844],
+    [768, 1024],
+  ])
+    test('C01–03 menu bàn phím ' + role + width, async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      await account(page, role)
+      await page.goto(role === 'student' ? '/dashboard' : '/teacher/dashboard')
+      const toggle = page.locator('header button').first()
+      await toggle.press('Enter')
+      const drawer = page.locator('aside')
+      await expect(drawer).toBeVisible()
+      await expect(drawer).toHaveAttribute('id', (await toggle.getAttribute('aria-controls'))!)
+      await page.keyboard.press('Tab')
+      await expect(drawer.locator(':focus')).toHaveCount(1)
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+      const stops = drawer.locator('button:visible,a:visible')
+      await stops.last().focus()
+      await page.keyboard.press('Tab')
+      await expect(stops.first()).toBeFocused()
+      await page.keyboard.press('Shift+Tab')
+      await expect(stops.last()).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(toggle).toBeFocused()
+      await expect(toggle).toHaveAccessibleName('Mở menu')
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      await expect(page.locator('header .identity')).toHaveAccessibleName(/Minh An/)
+      await page.setViewportSize({ width: 1366, height: 768 })
+      await expect(toggle).toHaveAccessibleName('Thu gọn thanh bên')
+      await toggle.click()
+      await expect(toggle).toHaveAccessibleName('Mở rộng thanh bên')
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    })
+}
+
+const classroom = {
+  id: 21,
+  code: 'CPP',
+  name: 'Lập trình',
+  status: 'ACTIVE',
+  instructorName: 'Minh An',
+  memberCount: 3,
+}
+const problem = {
+  id: 7,
+  ownerId: 7,
+  title: 'Tổng hai số nguyên rất dài '.repeat(7),
+  slug: 'sum',
+  difficulty: 'Dễ',
+  tags: 'Toán học, Mảng, Lập trình động '.repeat(4),
+  status: 'PUBLIC',
+  languages: ['cpp', 'py', 'java', 'js', 'ts', 'rust'],
+  solved: 'Chưa thử',
+}
+const assignment = {
+  id: 12,
+  classId: 21,
+  title: 'Bài sắp đến hạn',
+  status: 'ASSIGNED',
+  open: Date.now() - 60000,
+  due: Date.now() + 3600000,
+  items: [{ pid: 7, max: 10 }],
+}
+const data = {
+  classes: [classroom],
+  assignments: [assignment],
+  problems: [problem],
+  requestCount: 1,
+  attemptsUsed: {},
+  jobs: [],
+  ranks: {},
+}
+test('C07 C17 C27 ngân hàng đề dài', async ({ page }) => {
+  await account(page, 'student', data)
+  await page.goto('/problems')
+  const row = page.locator('tbody tr')
+  await expect(row).toBeVisible()
+  await expect(row.locator('td:last-child svg')).toBeInViewport({ ratio: 1 })
+  await expect(row.getByText('Chưa có lượt nộp')).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  const link = row.getByRole('link')
+  await expect(link).toHaveAccessibleName(/Tổng hai số nguyên rất dài/)
+  const height = await link.evaluate((e) => e.clientHeight)
+  await row.getByRole('button', { name: 'Xem đủ tên đề' }).click()
+  expect(await link.evaluate((e) => e.clientHeight)).toBeGreaterThan(height)
+  await expect(page).toHaveURL(/problems$/)
+})
+for (const role of ['instructor', 'student']) {
+  test('C10 C29 việc tiếp theo ' + role, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await account(page, role, data)
+    await page.route('**/api/classes', (r) => r.fulfill({ json: [classroom] }))
+    await page.route('**/api/classes/21', (r) => r.fulfill({ json: { ...data, classroom } }))
+    await page.route('**/api/classes/21/members?*', (r) =>
+      r.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 20 } }),
+    )
+    await page.goto(role === 'student' ? '/dashboard' : '/teacher/dashboard')
+    await expect(page.locator('.class-card')).toBeVisible()
+    if (role === 'instructor') {
+      await page.getByRole('link', { name: /Xem yêu cầu chờ duyệt/ }).click()
+      await expect(page.getByRole('button', { name: 'Chờ duyệt' })).toHaveAttribute('aria-pressed', 'true')
+    } else {
+      await expect(page.getByRole('link', { name: /Bài sắp đến hạn/ })).toHaveAttribute(
+        'href',
+        '/classes/21/assignments/12',
+      )
+    }
+  })
+}
+test('C20 bài thực hành trên điện thoại', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await account(page, 'student', data)
+  await page.route('**/api/classes/21', (r) => r.fulfill({ json: { ...data, classroom } }))
+  await page.goto('/classes/21/assignments/12')
+  const link = page.getByRole('link', { name: 'Làm bài' })
+  await expect(link).toBeVisible()
+  await link.evaluate((e) => e.scrollIntoView({ block: 'center', inline: 'nearest' }))
+  expect(await page.locator('table').evaluate((e) => e.scrollWidth <= e.parentElement!.clientWidth)).toBe(
+    true,
+  )
+})
+test('C28 báo đang tải rồi tự cập nhật', async ({ page }) => {
+  await account(page, 'student')
+  let release!: () => void
+  const pending = new Promise<void>((r) => (release = r))
+  await page.route('**/api/data', async (r) => {
+    await pending
+    await r.fallback()
+  })
+  await page.goto('/dashboard')
+  await expect(page.getByRole('status')).toContainText('Đang tải', { timeout: 1500 })
+  release()
+  await expect(page.getByText('Chào Minh An')).toBeVisible()
+})
+
+test('C11 hạn đã đóng và không giới hạn', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const closed = {
+    ...data,
+    classroom,
+    offline: true,
+    assignments: [{ ...assignment, due: Date.now() - 1000, end: 0, limit: 0, review: true }],
+    problems: [
+      { ...problem, title: 'Đề mẫu', statement: 'In số', tests: [], languages: ['py'], py: 'print(1)' },
+    ],
+  }
+  await account(page, 'student', closed)
+  await page.route('**/api/classes/21', (r) => r.fulfill({ json: closed }))
+  await page.goto('/assignments/12/problems/7')
+  await expect(page.locator('header')).toContainText(/Đã đóng.*Không giới hạn lượt nộp/)
+  await expect(page.getByRole('button', { name: 'Nộp bài' })).toBeDisabled()
+})
+
+test('C20 bảng điểm 250 sinh viên và bảng hạng trên màn hình hẹp', async ({ page }) => {
+  await page.setViewportSize({ width: 384, height: 844 })
+  await account(page, 'instructor', data)
+  await page.route('**/api/classes/21', (r) => r.fulfill({ json: { ...data, classroom } }))
+  const students = Array.from({ length: 250 }, (_, i) => ({
+    assignmentId: 12,
+    studentId: i + 1,
+    code: 'SV' + i,
+    name: 'Nguyễn Minh Anh ' + i,
+    total: 0,
+    items: [{ pid: 7, score: 0, submissionId: null, latestStatus: 'NONE' }],
+  }))
+  await page.route('**/api/classes/21/grades', (r) => r.fulfill({ json: students }))
+  await page.route('**/api/classes/21/ranking', (r) =>
+    r.fulfill({ json: { 12: students.map((s, i) => ({ name: s.name, rank: i + 1, values: [0, 0] })) } }),
+  )
+  for (const path of ['grades/12', 'leaderboard']) {
+    await page.goto('/teacher/classes/21/' + path)
+    await expect(page.locator('tbody tr')).toHaveCount(12)
+    await page.getByLabel('Tìm kiếm').fill('Anh 249')
+    await expect(page.locator('tbody tr')).toHaveCount(1)
+    await expect(page.locator('tbody')).toContainText('Anh 249')
+    expect(await page.locator('table').evaluate((e) => e.scrollWidth <= e.parentElement!.clientWidth)).toBe(
+      true,
+    )
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(384)
+  }
+})
+test('C28 thử lại sau lỗi kết nối', async ({ page }) => {
+  await account(page, 'student')
+  await page.route('**/api/data', (r) => r.abort(), { times: 1 })
+  await page.goto('/dashboard')
+  await page.getByRole('button', { name: 'Thử lại' }).click()
+  await expect(page.getByText('Chào Minh An')).toBeVisible()
+})

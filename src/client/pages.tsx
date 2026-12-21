@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { ClassGradeRow } from '../shared/classes'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
@@ -11,6 +12,28 @@ import {
 } from 'lucide-react'
 import { phase, published, scoreText, lang, type Job, type Assignment } from '../shared/model'
 import { ClassLoad, useClassQuery, useApp, Grid, Heading, Badge, Missing, Empty, date } from './ui'
+function ProblemTitle({ title, to }: { title: string; to: string }) {
+  const [expanded, toggle] = useState(false)
+  return (
+    <>
+      <Link className={expanded || title.length <= 36 ? '' : 'shortTitle'} to={to}>
+        {title}
+      </Link>
+      {title.length > 36 && (
+        <button
+          className="expandTitle"
+          aria-expanded={expanded}
+          onClick={(e) => {
+            e.stopPropagation()
+            toggle(!expanded)
+          }}
+        >
+          {expanded ? 'Thu gọn' : 'Xem đủ tên đề'}
+        </button>
+      )}
+    </>
+  )
+}
 export function Problems() {
   const { admin, problems, user } = useApp(),
     nav = useNavigate()
@@ -60,12 +83,10 @@ export function Problems() {
               {p.solved}
             </span>
           ),
-          <Link to={url(p)}>
-            {p.id}. {p.title}
-          </Link>,
+          <ProblemTitle key={p.id} title={p.id + '. ' + p.title} to={url(p)} />,
           <Badge value={p.difficulty} />,
           p.tags,
-          p.rate == null ? '' : p.rate + '%',
+          p.rate == null ? <span className="muted">Chưa có lượt nộp</span> : p.rate + '%',
           <ChevronRight />,
         ]}
       />
@@ -176,11 +197,12 @@ export function AssignmentDetail({ a, onBack }: { a: Assignment; onBack?: () => 
         )}
       </Heading>
       <div className="notice mb-4">
-        {a.last ? 'Lấy lần cuối' : 'Lấy điểm cao nhất'} · {a.limit || 'Không giới hạn'} lượt mỗi đề
-        · {a.delay ? 'Công bố sau khi đóng' : 'Công bố ngay'}
+        {a.last ? 'Lấy lần cuối' : 'Lấy điểm cao nhất'} · {a.limit || 'Không giới hạn'} lượt mỗi đề ·{' '}
+        {a.delay ? 'Công bố sau khi đóng' : 'Công bố ngay'}
         {a.end > 0 && ' · Nộp muộn đến ' + date(a.end) + ' (phạt ' + a.penalty + '%)'}
       </div>
       <Grid
+        className="compactGrid assignmentGrid"
         items={a.items}
         columns={['Đề bài', 'Ngôn ngữ', 'Điểm tối đa', 'Lượt đã nộp', '']}
         empty={onBack ? 'Chưa chọn đề cho bài thực hành.' : 'Đề sẽ hiển thị khi bài mở.'}
@@ -301,6 +323,7 @@ export function Grades() {
         ))}
       </div>
       <Grid
+        className="compactGrid gradeGrid"
         items={rows}
         columns={columns}
         search={(r) => r.code + r.name}
@@ -344,12 +367,18 @@ export function Rank() {
       <Heading title="Xếp hạng" hint="Thành tích của sinh viên đang hoạt động" />
       <div className="row mb-4">
         {keys.map((k) => (
-          <button key={k} className={k === key ? 'selected' : ''} onClick={() => set({ rank: k })}>
+          <button
+            key={k}
+            aria-pressed={k === key}
+            className={k === key ? 'selected' : ''}
+            onClick={() => set({ rank: k })}
+          >
             {assignments.find((x) => x.id === Number(k))?.title || 'Luyện tập'}
           </button>
         ))}
       </div>
       <Grid
+        className="compactGrid"
         items={ranks[key] || []}
         columns={['Hạng', 'Sinh viên', a ? 'Tổng điểm' : 'Đề đã giải', a ? 'Trọn điểm' : 'Đề khó']}
         search={a?.anonymous ? undefined : (r) => r.name}

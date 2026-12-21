@@ -40,6 +40,7 @@ export function ProblemForm() {
     nav = useNavigate()
   const original = problems.find((p) => p.id === Number(id)) || initialProblem
   const [p, set] = useState(original),
+    [template, selectTemplate] = useState(original.languages[0]),
     [auto, slugify] = useState(!id),
     drag = useRef(0)
   const { busy, run, error } = useAction()
@@ -49,8 +50,10 @@ export function ProblemForm() {
     set({ ...p, ...fields })
   }
   const sum = p.tests.reduce((s, t) => s + t.weight, 0)
+  const language = p.languages.includes(template) ? template : p.languages[0]
   function save(status: Problem['status'], duplicate = false) {
-    if (status !== 'DRAFT' && !confirm('Xác nhận chuyển đề sang ' + labels[status] + '?')) return
+    if (!duplicate && status !== p.status && !confirm('Xác nhận chuyển đề sang ' + labels[status] + '?'))
+      return
     run(async () => {
       const { id } = await api<{ id: number }>('problems', {
         ...p,
@@ -222,13 +225,16 @@ export function ProblemForm() {
               <div
                 key={i}
                 className="row test"
+                role="group"
+                aria-label={'Test ' + (i + 1)}
                 draggable
                 onDragStart={() => (drag.current = i)}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={() => update({ tests: reorder(p.tests, drag.current, i) })}
               >
-                <GripVertical />
-                {i + 1}
+                <strong>
+                  <GripVertical /> Test {i + 1}
+                </strong>
                 {(['input', 'expected'] as const).map((field) => {
                   const label = field === 'input' ? 'Input' : 'Output'
                   const empty = field === 'input' ? 'emptyInput' : 'emptyOutput'
@@ -271,7 +277,7 @@ export function ProblemForm() {
                     onChange={(e) => edit({ weight: +e.target.value })}
                   />
                 </label>
-                {scoreText(sum ? (t.weight * 100) / sum : 0)}%
+                <span>{scoreText(sum ? (t.weight * 100) / sum : 0)}%</span>
                 <button
                   aria-label="Đưa lên"
                   disabled={!i}
@@ -341,23 +347,40 @@ export function ProblemForm() {
             </label>
           </div>
         </section>
-        <section className="panel pair" id="s3">
-          {p.languages.map((l) => (
-            <label key={l}>
-              Mã mẫu {lang(l)} (để trống để sinh viên tự viết)
-              <textarea rows={8} value={p[l]} onChange={(e) => update({ [l]: e.target.value })} />
+        <section className="panel stack" id="s3">
+          {p.languages.length > 1 && (
+            <label>
+              Ngôn ngữ mã mẫu
+              <select value={language} onChange={(e) => selectTemplate(p.languages[e.target.selectedIndex])}>
+                {p.languages.map((l) => (
+                  <option key={l} value={l}>
+                    {lang(l)}
+                    {p[l].trim() && ' · đã nhập'}
+                  </option>
+                ))}
+              </select>
             </label>
-          ))}
+          )}
+          <label>
+            Mã mẫu {lang(language)} (để trống để sinh viên tự viết)
+            <textarea rows={8} value={p[language]} onChange={(e) => update({ [language]: e.target.value })} />
+          </label>
         </section>
       </div>
       <fieldset disabled={busy} className="row footer">
         {error}
-        {p.status === 'DRAFT' && <button onClick={() => save('DRAFT')}>Lưu nháp</button>}
         {id && p.status !== 'ARCHIVED' && <button onClick={() => save('ARCHIVED')}>Lưu trữ</button>}
-        {p.status !== 'ARCHIVED' && <button onClick={() => save('PUBLIC')}>Công khai</button>}
-        <Button onClick={() => save('PRIVATE')}>
-          {p.status === 'ARCHIVED' ? 'Khôi phục' : 'Xuất bản riêng tư'}
-        </Button>
+        {(p.status === 'DRAFT' || p.status === 'PRIVATE') && (
+          <button onClick={() => save('PUBLIC')}>Công khai</button>
+        )}
+        {(p.status === 'DRAFT' || p.status === 'PUBLIC') && (
+          <button onClick={() => save('PRIVATE')}>Xuất bản riêng tư</button>
+        )}
+        {p.status === 'ARCHIVED' ? (
+          <Button onClick={() => save('PRIVATE')}>Khôi phục</Button>
+        ) : (
+          <Button onClick={() => save(p.status)}>{p.status === 'DRAFT' ? 'Lưu nháp' : 'Lưu thay đổi'}</Button>
+        )}
       </fieldset>
     </>
   )

@@ -11,10 +11,13 @@ export function Auth({ u, refresh, logout }: { u?: User; refresh: () => Promise<
     status = u && !change
   const [instructor, setInstructor] = useState(false)
   const [show, toggle] = useState(false)
+  const [passwordError, setPasswordError] = useState('')
   const [spaceWarning, warn] = useState(false)
   const { busy, run, error, field, clearError } = useAction()
   function invalid(name: string) {
+    if (passwordError === name) return { 'aria-invalid': true, 'aria-describedby': 'password-error' }
     if (name === field) return { 'aria-invalid': true, 'aria-describedby': 'registration-error' }
+    if (name === 'password') return { 'aria-describedby': 'password-hint' }
   }
   function feedback(name: string) {
     return name === field && <div id="registration-error">{error}</div>
@@ -25,7 +28,17 @@ export function Auth({ u, refresh, logout }: { u?: User; refresh: () => Promise<
         <Brand />
         <form
           className="stack panel"
+          onInvalid={(e) => {
+            const input = e.target as HTMLInputElement
+            if (!['old', 'password', 'repeat'].includes(input.name)) return
+            e.preventDefault()
+            if (input === e.currentTarget.querySelector('input:invalid')) {
+              setPasswordError(input.name)
+              input.focus()
+            }
+          }}
           onInput={(e) => {
+            setPasswordError('')
             if (field === (e.target as HTMLInputElement).name) clearError()
           }}
           onSubmit={(e) => {
@@ -143,13 +156,26 @@ export function Auth({ u, refresh, logout }: { u?: User; refresh: () => Promise<
                     }}
                   />
                   {k === 'password' && (
-                    <button type="button" aria-label="Hiện hoặc ẩn mật khẩu" onClick={() => toggle(!show)}>
+                    <button
+                      type="button"
+                      aria-label="Hiện hoặc ẩn mật khẩu"
+                      aria-pressed={show}
+                      onClick={() => toggle(!show)}
+                    >
                       {show ? <EyeOff /> : <Eye />}
                     </button>
                   )}
                 </div>
               </label>
             ))}
+          {!status && passwordError !== 'password' && (
+            <small id="password-hint">Mật khẩu{change ? ' mới' : ''} tối thiểu 8 ký tự.</small>
+          )}
+          {passwordError && (
+            <p id="password-error" role="alert">
+              {passwordError === 'repeat' ? 'Mật khẩu chưa khớp.' : 'Mật khẩu phải có ít nhất 8 ký tự.'}
+            </p>
+          )}
           {feedback('password')}
           {error && spaceWarning ? (
             <p role="alert">

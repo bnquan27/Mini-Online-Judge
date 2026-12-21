@@ -19,12 +19,26 @@ import {
   CodeXml,
   Check,
 } from 'lucide-react'
-import { lang, phase, scoreChange, scoreText, type Job, type Assignment, type Problem } from '../shared/model'
+import {
+  labels,
+  lang,
+  phase,
+  scoreChange,
+  scoreText,
+  type Job,
+  type Assignment,
+  type Problem,
+} from '../shared/model'
 import { api, useApp, Missing, Modal, Button, date, useAction } from './ui'
 import { Statement } from './markdown'
 import { Verdict } from './pages'
 import Editor from './editor'
 type Detail = Job & { total: number; time: number; custom: boolean }
+const defaultFont = 13
+function testVerdict(code: string) {
+  const description = code === 'AC' ? 'Đúng đáp án' : labels[code]
+  return description ? code + ' · ' + description : code
+}
 function useJob(id?: number) {
   const { refresh, jobs } = useApp(),
     [job, set] = useState<Detail>(),
@@ -95,11 +109,17 @@ function Results({ j }: { j: Detail }) {
         {j.custom && j.verdict === 'AC' ? <b>Đã chạy xong</b> : <Verdict j={j} />}
         {j.verdict === 'SYSTEM_ERROR' ? (
           'Máy chấm gặp lỗi. Bạn có thể nộp lại.'
-        ) : j.custom ? (
+        ) : j.custom && j.verdict !== 'CE' ? (
           <span>Không so đáp án</span>
         ) : (
           <>
-            {j.results.filter((r) => r.verdict === 'AC').length} / {j.total} test đạt{' '}
+            {j.verdict === 'CE' ? (
+              <span>Chưa chạy kiểm thử</span>
+            ) : (
+              <span>
+                {j.results.filter((r) => r.verdict === 'AC').length} / {j.total} test đạt
+              </span>
+            )}
             {j.score != null && (
               <b>
                 {scoreText(j.score)} / {scoreText(j.maximum)} điểm {j.late && ' · Đã trừ ' + j.penalty + '%'}
@@ -119,19 +139,20 @@ function Results({ j }: { j: Detail }) {
       {j.results.map((r) =>
         r.hidden ? (
           <small key={r.index}>
-            #{r.index} · Test ẩn · {r.verdict}
+            #{r.index} · Test ẩn · {testVerdict(r.verdict)}
           </small>
         ) : (
           <details key={r.index} open={j.kind === 'RUN' || r.verdict !== 'AC'}>
             <summary>
-              #{r.index} · {r.verdict} · {r.ms} ms {r.kb ? ' · Đỉnh RAM tích lũy của container (gồm biên dịch) ' + r.kb + ' KiB' : ''}{' '}
+              #{r.index} · {j.custom && r.verdict === 'AC' ? 'AC · Đã thực thi' : testVerdict(r.verdict)} ·{' '}
+              {r.ms} ms {r.kb ? ' · Đỉnh RAM tích lũy của container (gồm biên dịch) ' + r.kb + ' KiB' : ''}{' '}
               {r.verdict === 'TLE' && ' · Giới hạn ' + j.time * multiplier(j.language) + ' ms'}
             </summary>
             <div className="diff">
               {[r.input, r.expected, r.stdout].map((s, i) =>
                 i === 1 && j.custom ? null : (
                   <div key={i}>
-                    {['Input', 'Mong đợi', 'Output'][i]}
+                    {['Dữ liệu vào', 'Kết quả mong đợi', 'Kết quả thực tế'][i]}
                     <pre>{s || '(rỗng)'}</pre>
                   </div>
                 ),
@@ -259,7 +280,7 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
   const original = samples[index]
   const checking = original?.input === inputs[index]
   const [settings, modal] = useState(false),
-    [font, size] = useState(13),
+    [font, size] = useState(defaultFont),
     [tab, indent] = useState(4),
     [accessible, access] = useState(false)
   const [width, resize] = useState(innerWidth),
@@ -361,26 +382,30 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
       </Button>
     </div>
   )
+  const preview = offline && (
+    <small className="notice">
+      Chế độ xem thử · Chưa kết nối máy chấm. Bạn có thể soạn mã. Hãy liên hệ giảng viên khi cần chấm bài.
+    </small>
+  )
   const description = (
     <section className="pane">
       {!mobile && (
         <div className="tabs">
-          <button className={!historyTab ? 'active' : ''} onClick={() => hist(false)}>
+          <button
+            aria-pressed={!historyTab}
+            className={!historyTab ? 'active' : ''}
+            onClick={() => hist(false)}
+          >
             <FileText />
             Đề bài
           </button>
-          <button className={historyTab ? 'active' : ''} onClick={() => hist(true)}>
+          <button aria-pressed={historyTab} className={historyTab ? 'active' : ''} onClick={() => hist(true)}>
             <History />
             Lịch sử
           </button>
         </div>
       )}
       <div className="scroll">
-        {offline && (
-          <p className="notice mb-4">
-            Chế độ xem thử · Chưa kết nối máy chấm. Cần chạy Docker Compose để chấm bài.
-          </p>
-        )}
         {!a && associated && !admin && (
           <Link className="notice" to={'/assignments/' + associated.id + '/problems/' + p.id}>
             Luyện tập không tính điểm. Mở {associated.title}
@@ -524,7 +549,12 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
           <div className="stack">
             <div className="row">
               {inputs.map((_, i) => (
-                <button key={i} className={index === i ? 'selected' : ''} onClick={() => select(i)}>
+                <button
+                  key={i}
+                  aria-pressed={index === i}
+                  className={index === i ? 'selected' : ''}
+                  onClick={() => select(i)}
+                >
                   {i === samples.length
                     ? '+ Tùy chỉnh'
                     : 'Mẫu ' + (i + 1) + (samples[i].input === inputs[i] ? '' : ' đã sửa')}
@@ -577,13 +607,14 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
                 ' UTC+7 · ' +
                 Math.ceil(((a.end && late ? a.end : a.due) - now) / 60000) +
                 ' phút'}{' '}
-            · {remaining === Infinity ? 'Không giới hạn' : remaining} lượt
+            · {remaining === Infinity ? 'Không giới hạn lượt nộp' : 'Còn ' + remaining + ' lượt nộp'}
           </small>
         )}
         <div className="grow" />
         {toggle}
         {!mobile && actions}
       </header>
+      {!mobile && preview}
       {!saved && (
         <div role="alert" className="row between">
           <span>Lưu thất bại. Hãy sao chép mã trước khi rời trang.</span>
@@ -611,6 +642,7 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
             ))}
           </div>
           {[description, editor, bottom][mobilePage]}
+          {preview}
           {actions}
         </>
       ) : (
@@ -619,11 +651,11 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
             <Panel defaultSize={45} minSize={25}>
               {description}
             </Panel>
-            <PanelResizeHandle disabled={width < 1024} />
+            <PanelResizeHandle aria-label="Đề bài và mã nguồn" disabled={width < 1024} />
             <Panel minSize={32}>
               <PanelGroup direction="vertical">
                 <Panel minSize={18}>{editor}</Panel>
-                <PanelResizeHandle />
+                <PanelResizeHandle aria-label="Mã nguồn và kiểm thử" />
                 <Panel
                   ref={panel}
                   defaultSize={collapsed ? 7 : 38}
@@ -643,7 +675,7 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
       {settings && (
         <Modal title="Cài đặt trình soạn thảo" close={() => modal(false)}>
           <label>
-            Cỡ chữ
+            Cỡ chữ {font} px (mặc định {defaultFont} px)
             <input type="range" min={11} max={24} value={font} onChange={(e) => size(+e.target.value)} />
           </label>
           <label>
@@ -670,7 +702,7 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
           </label>
           <small>
             {offline
-              ? 'Cần chạy Docker để dùng máy chủ ngôn ngữ.'
+              ? 'Gợi ý mã từ máy chủ không khả dụng trong chế độ xem thử.'
               : `Ctrl + Space để gợi ý. Bản nháp được gửi tới ${servers[language]} trên máy chủ Mini Judge.`}
           </small>
           <label>
