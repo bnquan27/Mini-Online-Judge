@@ -27,7 +27,7 @@ test('worker isolates equal submission IDs during grading and lease expiry', asy
     const container = await docker.createContainer({
       Image: image,
       Cmd: ['true'],
-      Labels: { 'oj.project': owner, 'oj.namespace': namespace, 'oj.submission': String(id) },
+      Labels: { 'oj.project': owner, 'oj.namespace': namespace, 'oj.submission-id': String(id) },
       HostConfig: { NetworkMode: 'none' },
     })
     fixtures.push(container)
@@ -45,6 +45,11 @@ test('worker isolates equal submission IDs during grading and lease expiry', asy
         values(2,1,${randomUUID()},'SUBMIT','py',${source},1,false,0,10,${snapshot})`)
       const job = await claim(db.q)
       const other = await fixture(project + '-other', job.id)
+      const legacyMatches = await docker.listContainers({
+        all: true,
+        filters: JSON.stringify({ label: ['oj.submission=' + job.id] }),
+      })
+      expect(legacyMatches.map((c) => c.Id)).not.toContain(other.id)
       if (mode !== 'expire') {
         await grade(db.q, job)
       } else {
@@ -66,7 +71,7 @@ test('worker isolates equal submission IDs during grading and lease expiry', asy
       }
       const remaining = await docker.listContainers({
         all: true,
-        filters: JSON.stringify({ label: ['oj.namespace=' + namespace, 'oj.submission=' + job.id] }),
+        filters: JSON.stringify({ label: ['oj.namespace=' + namespace, 'oj.submission-id=' + job.id] }),
       })
       expect(remaining.map((c) => c.Id)).toEqual([other.id])
     }

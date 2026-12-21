@@ -99,19 +99,20 @@ test('cleanup only removes its own project, namespace and submission after lease
   await db.q(sql`update submissions set lease=now()-interval '1 minute' where id=${job.id}`)
   const expired = await reap(db.q)
   expect(expired.map((row) => row.id)).toEqual([job.id])
-  const labels = { 'oj.project': 'qa-c', 'oj.namespace': 'desktop-', 'oj.submission': String(job.id) }
+  const labels = { 'oj.project': 'qa-c', 'oj.namespace': 'desktop-', 'oj.submission-id': String(job.id) }
   mock.get.mockClear()
   mock.list.mockResolvedValueOnce([
     { Id: 'other-stack', Labels: { ...labels, 'oj.project': 'qa-b' } },
     { Id: 'other-worker', Labels: { ...labels, 'oj.namespace': 'qa-' } },
-    { Id: 'other-job', Labels: { ...labels, 'oj.submission': String(job.id + 1) } },
+    { Id: 'other-job', Labels: { ...labels, 'oj.submission-id': String(job.id + 1) } },
+    { Id: 'unscoped', Labels: { 'oj.submission': String(job.id) } },
     { Id: 'legacy', Labels: { 'oj.submission': 'desktop-' + job.id } },
     { Id: 'ours', Labels: labels },
   ])
   await cleanup(expired[0].id)
   expect(mock.get.mock.calls).toEqual([['ours']])
   expect(JSON.parse(mock.list.mock.lastCall![0].filters).label.sort()).toEqual(
-    ['oj.namespace=desktop-', 'oj.project=qa-c', 'oj.submission=' + job.id],
+    ['oj.namespace=desktop-', 'oj.project=qa-c', 'oj.submission-id=' + job.id],
   )
 })
 test('restricted runner, partial credit and no hidden output stored', async () => {
@@ -122,12 +123,13 @@ test('restricted runner, partial credit and no hidden output stored', async () =
     { code: 0, out: '5', err: 'SECRET' },
   ])
   expect(j.verdict).toBe('WA')
+  expect(mock.create.mock.lastCall![0].Labels).not.toHaveProperty(['oj.submission'])
   expect(j.score).toBeCloseTo(20 / 3)
   expect(j.results[1]).toEqual({ index: 2, hidden: true, verdict: 'AC' })
   expect(mock.create).toHaveBeenCalledWith(
     expect.objectContaining({
       User: '65534:65534',
-      Labels: { 'oj.project': 'qa-c', 'oj.namespace': 'desktop-', 'oj.submission': String(j.id) },
+      Labels: { 'oj.project': 'qa-c', 'oj.namespace': 'desktop-', 'oj.submission-id': String(j.id) },
       HostConfig: expect.objectContaining({
         NetworkMode: 'none',
         ReadonlyRootfs: true,

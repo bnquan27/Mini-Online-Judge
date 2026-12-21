@@ -16,7 +16,7 @@ export function workerScope() {
   if (!namespace || !valid.test(namespace)) throw Error('Invalid JUDGE_NAMESPACE')
   return { 'oj.project': project, 'oj.namespace': namespace }
 }
-const submissionLabels = (id: number) => ({ ...workerScope(), 'oj.submission': String(id) })
+const submissionLabels = (id: number) => ({ ...workerScope(), 'oj.submission-id': String(id) })
 export async function cleanup(id: number) {
   const labels = Object.entries(submissionLabels(id))
   for (const c of await docker.listContainers({
