@@ -75,3 +75,41 @@ for (const width of [384, 390]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   })
 }
+
+for (const [path, create, label] of [
+  ['/teacher/problems', 'Tạo đề', 'Tên đề'],
+  ['/teacher/classes/1/assignments', 'Tạo bài thực hành', 'Tên bài thực hành'],
+]) {
+  test('N01 giữ bản nháp khi hủy Back và Forward · ' + label, async ({ page }) => {
+    await page.route('**/api/classes', (r) => r.fulfill({ json: [] }))
+    await page.goto(path)
+    await page.getByRole('link', { name: create, exact: true }).click()
+    const input = page.getByLabel(label, { exact: true })
+    await expect(input).toBeVisible()
+    const editUrl = page.url()
+    await page.locator('aside nav a').first().click()
+    await expect(page).toHaveURL(/dashboard$/)
+    await page.goBack()
+    await input.fill('Nội dung chưa lưu')
+    const messages: string[] = []
+    let discard = false
+    page.on('dialog', async (d) => {
+      messages.push(d.message())
+      if (discard) await d.accept()
+      else await d.dismiss()
+    })
+    for (const direction of ['back', 'forward']) {
+      await page.evaluate((key) => (key === 'back' ? history.back() : history.forward()), direction)
+      await expect.poll(() => messages.length, { timeout: 2000 }).toBe(direction === 'back' ? 1 : 2)
+      await expect(page).toHaveURL(editUrl)
+      await expect(input).toHaveValue('Nội dung chưa lưu')
+    }
+    expect(messages).toEqual(Array(2).fill('Bỏ thay đổi chưa lưu?'))
+    discard = true
+    await page.evaluate(() => history.back())
+    await expect(page).toHaveURL(new URL(path, editUrl).href)
+    expect(messages).toHaveLength(3)
+    await page.goForward()
+    await expect(input).toHaveValue('')
+  })
+}

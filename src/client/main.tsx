@@ -2,7 +2,8 @@ import * as Dialog from '@radix-ui/react-dialog'
 import { createRoot } from 'react-dom/client'
 import { useState, useEffect, useRef, lazy, Suspense } from 'react'
 import {
-  BrowserRouter,
+  createBrowserRouter,
+  RouterProvider,
   Routes,
   Route,
   Link,
@@ -91,6 +92,7 @@ function App() {
   const [dark, theme] = useState(localStorage.theme === 'dark'),
     [mini, collapse] = useState(false),
     [open, menu] = useState(false)
+  const desktopToggle = useRef<HTMLButtonElement>(null)
   const [mobile, setMobile] = useState(innerWidth < 900)
   useEffect(() => {
     const query = matchMedia('(max-width: 899px)')
@@ -250,13 +252,23 @@ function App() {
                   </Dialog.Trigger>
                   <Dialog.Portal>
                     <Dialog.Overlay className="shade" />
-                    <Dialog.Content asChild aria-describedby={undefined}>
+                    <Dialog.Content
+                      asChild
+                      aria-describedby={undefined}
+                      onCloseAutoFocus={(event) => {
+                        if (desktopToggle.current) {
+                          event.preventDefault()
+                          desktopToggle.current.focus()
+                        }
+                      }}
+                    >
                       {sidebar}
                     </Dialog.Content>
                   </Dialog.Portal>
                 </Dialog.Root>
               ) : (
                 <button
+                  ref={desktopToggle}
                   aria-label={mini ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
                   aria-expanded={!mini}
                   aria-controls="sidebar"
@@ -357,7 +369,5 @@ function App() {
   )
 }
 createRoot(document.getElementById('root')!).render(
-  <BrowserRouter>
-    <App />
-  </BrowserRouter>,
+  <RouterProvider router={createBrowserRouter([{ path: '*', element: <App /> }])} />,
 )

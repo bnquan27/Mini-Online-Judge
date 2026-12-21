@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { initialProblem } from '../src/shared/model'
+import { initialAssignment, initialProblem } from '../src/shared/model'
 
 test.beforeEach(async ({ page }) => {
   const problem = {
@@ -19,7 +19,17 @@ test.beforeEach(async ({ page }) => {
       json: {
         problems: [problem],
         jobs: [],
-        assignments: [],
+        assignments: [
+          {
+            ...initialAssignment,
+            id: 12,
+            title: 'Bài xem thử',
+            status: 'ASSIGNED',
+            due: Date.now() + 600000,
+            limit: 1,
+            items: [{ pid: 1, max: 10 }],
+          },
+        ],
         attemptsUsed: {},
         classes: [],
         users: [],
@@ -30,6 +40,46 @@ test.beforeEach(async ({ page }) => {
     }),
   )
 })
+
+test('N02 · Nút nộp và Ctrl+Enter cùng giải thích lượt tạm giữ', async ({ page }) => {
+  await page.goto('/assignments/12/problems/1')
+  const submit = page.getByRole('button', { name: 'Nộp bài' })
+  await expect(submit).toBeEnabled()
+  const message = /tạm giữ một lượt.*hoàn lượt.*SYSTEM_ERROR/
+  await expect(page.locator('main > .notice')).toContainText(message)
+  const dialogs: string[] = []
+  page.on('dialog', async (dialog) => {
+    dialogs.push(dialog.message())
+    await dialog.dismiss()
+  })
+  await submit.click()
+  await page.keyboard.press('Control+Enter')
+  expect(dialogs).toHaveLength(2)
+  expect(dialogs[0]).toMatch(message)
+  expect(dialogs[0]).toContain('lượt cuối')
+  expect(dialogs[1]).toBe(dialogs[0])
+  await expect(submit).toBeEnabled()
+})
+
+for (const width of [768, 900, 1366])
+  test('N03 · Điều hướng vạch chia ở ' + width + ' px', async ({ page }) => {
+    await page.setViewportSize({ width, height: 768 })
+    await page.goto('/assignments/12/problems/1')
+    const bar = page.getByRole('separator', { name: 'Đề bài và mã nguồn' })
+    await expect(bar).toHaveAttribute('aria-orientation', 'vertical')
+    await expect(bar).toHaveAttribute('aria-disabled', String(width < 1024))
+    await expect(bar).toHaveAttribute('tabindex', width < 1024 ? '-1' : '0')
+    await page.getByRole('button', { name: 'Lịch sử', exact: true }).click()
+    await page.keyboard.press('Tab')
+    if (width < 1024) {
+      await expect(bar).not.toBeFocused()
+    } else {
+      await expect(bar).toBeFocused()
+      const value = await bar.getAttribute('aria-valuenow')
+      await page.keyboard.press('ArrowRight')
+      await expect.poll(() => bar.getAttribute('aria-valuenow')).not.toBe(value)
+    }
+  })
 
 test('C05 C06 C24 · Xem thử và cỡ chữ trên điện thoại', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })

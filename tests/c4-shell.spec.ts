@@ -115,7 +115,7 @@ for (const role of ['instructor', 'student']) {
     await page.route('**/api/classes', (r) => r.fulfill({ json: [classroom] }))
     await page.route('**/api/classes/21', (r) => r.fulfill({ json: { ...data, classroom } }))
     await page.route('**/api/classes/21/members?*', (r) =>
-      r.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 20 } }),
+      r.fulfill({ json: { items: [], total: 1, page: 1, pageSize: 20 } }),
     )
     await page.goto(role === 'student' ? '/dashboard' : '/teacher/dashboard')
     await expect(page.locator('.class-card')).toBeVisible()
@@ -196,6 +196,16 @@ test('C20 bảng điểm 250 sinh viên và bảng hạng trên màn hình hẹp
     await page.getByLabel('Tìm kiếm').fill('Anh 249')
     await expect(page.locator('tbody tr')).toHaveCount(1)
     await expect(page.locator('tbody')).toContainText('Anh 249')
+    if (path === 'grades/12')
+      expect(
+        await page
+          .locator('tbody tr')
+          .evaluate(
+            (row) =>
+              row.children[1].getBoundingClientRect().top <
+              row.children[row.children.length - 2].getBoundingClientRect().top,
+          ),
+      ).toBe(true)
     expect(await page.locator('table').evaluate((e) => e.scrollWidth <= e.parentElement!.clientWidth)).toBe(
       true,
     )
@@ -208,4 +218,64 @@ test('C28 thử lại sau lỗi kết nối', async ({ page }) => {
   await page.goto('/dashboard')
   await page.getByRole('button', { name: 'Thử lại' }).click()
   await expect(page.getByText('Chào Minh An')).toBeVisible()
+})
+
+test('C10 chỉ lớp có yêu cầu mới có lối duyệt', async ({ page }) => {
+  const classes = [classroom, { ...classroom, id: 22, name: 'Lớp hai' }]
+  await account(page, 'instructor', { ...data, classes })
+  await page.route('**/api/classes', (r) => r.fulfill({ json: classes }))
+  await page.route('**/api/classes/*/members?*', (r) =>
+    r.fulfill({ json: { total: r.request().url().includes('/22/') ? 1 : 0, items: [] } }),
+  )
+  await page.goto('/teacher/dashboard')
+  const link = page.getByRole('link', { name: /Xem yêu cầu chờ duyệt/ })
+  await expect(link).toHaveCount(1)
+  await expect(link).toHaveAttribute('href', '/teacher/classes/22/members?status=REQUESTED')
+})
+
+test('N04 focus khi chuyển menu mở sang desktop', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await account(page, 'student')
+  await page.goto('/dashboard')
+  await page.getByLabel('Mở menu').click()
+  await expect(page.locator('aside :focus')).toHaveCount(1)
+  await page.setViewportSize({ width: 900, height: 844 })
+  await expect(page.getByLabel('Thu gọn thanh bên')).toBeFocused()
+})
+for (const role of ['student', 'instructor']) {
+  test('N05–07 tìm theo mã và đọc kết quả bài nộp ' + role, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const job = {
+      id: 901,
+      name: 'Minh An',
+      title: 'Đề tổng',
+      verdict: 'WA',
+      score: 3,
+      language: 'py',
+      created: Date.now(),
+    }
+    await account(page, role, { jobs: [job, { ...job, id: 9012, title: 'Bài khác' }] })
+    await page.goto(role === 'student' ? '/submissions' : '/teacher/submissions')
+    const row = page.locator('tbody tr').first()
+    await expect(row).toBeVisible()
+    await expect(row.locator('td').last()).toBeInViewport({ ratio: 1 })
+    for (const filter of await page.getByRole('combobox').all())
+      expect(await filter.evaluate((e) => e.clientWidth)).toBeGreaterThan(120)
+    for (const q of ['#901', '901', 'Đề tổng']) {
+      await page.getByLabel('Tìm kiếm').fill(q)
+      await expect(page.locator('tbody tr')).toHaveCount(1)
+      await expect(row.getByRole('link')).toHaveText('#901')
+    }
+  })
+}
+test('N08 N10 ẩn nút thừa và cột trang trí', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await account(page, 'student', { problems: [{ ...problem, title: 'i'.repeat(40) }] })
+  await page.goto('/problems')
+  const row = page.locator('tbody tr')
+  await expect(row).toBeVisible()
+  await expect(row.getByRole('button')).toHaveCount(0)
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await expect(page.getByRole('columnheader')).toHaveCount(5)
+  await expect(row.getByRole('cell')).toHaveCount(5)
 })

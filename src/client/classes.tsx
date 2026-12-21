@@ -18,6 +18,18 @@ import {
   type ClassSummary,
 } from './ui'
 
+function PendingClass({ classroom }: { classroom: ClassSummary }) {
+  const path = 'classes/' + classroom.id + '/members?status=REQUESTED'
+  const { value, error, retry } = useClassQuery<{ total: number }>(path + '&pageSize=1')
+  if (error) return <button onClick={retry}>Thử lại · {classroom.name}</button>
+  if (!value?.total) return null
+  return (
+    <Link to={'/teacher/' + path}>
+      Xem yêu cầu chờ duyệt · {classroom.name} ({value.total})
+    </Link>
+  )
+}
+
 export function ClassesPage({ dashboard = false }: { dashboard?: boolean }) {
   const { classes: list = [], admin, user, base, invitationCount, requestCount, assignments, now } = useApp()
   const query = useClassQuery<ClassSummary[]>(list.length ? 'classes' : '')
@@ -69,9 +81,7 @@ export function ClassesPage({ dashboard = false }: { dashboard?: boolean }) {
                   classes
                     .filter((c) => c.status === 'ACTIVE')
                     .map((c) => (
-                      <Link key={c.id} to={base + '/classes/' + c.id + '/members?status=REQUESTED'}>
-                        Xem yêu cầu chờ duyệt · {c.name}
-                      </Link>
+                      <PendingClass key={c.id} classroom={c} />
                     ))}
               </>
             )}

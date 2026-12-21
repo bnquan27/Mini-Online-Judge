@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { ClassGradeRow } from '../shared/classes'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
@@ -14,12 +14,26 @@ import { phase, published, scoreText, lang, type Job, type Assignment } from '..
 import { ClassLoad, useClassQuery, useApp, Grid, Heading, Badge, Missing, Empty, date } from './ui'
 function ProblemTitle({ title, to }: { title: string; to: string }) {
   const [expanded, toggle] = useState(false)
+  const [clipped, setClipped] = useState(false)
+  const link = useRef<HTMLAnchorElement>(null)
+  useLayoutEffect(() => {
+    const el = link.current!
+    function measure() {
+      const needsToggle = el.scrollHeight > 2 * parseFloat(getComputedStyle(el).lineHeight) + 1
+      setClipped(needsToggle)
+      if (!needsToggle) toggle(false)
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    measure()
+    return () => observer.disconnect()
+  }, [title])
   return (
     <>
-      <Link className={expanded || title.length <= 36 ? '' : 'shortTitle'} to={to}>
+      <Link ref={link} className={expanded ? '' : 'shortTitle'} to={to}>
         {title}
       </Link>
-      {title.length > 36 && (
+      {clipped && (
         <button
           className="expandTitle"
           aria-expanded={expanded}
@@ -61,7 +75,7 @@ export function Problems() {
       <Grid
         className="problemGrid"
         items={problems.filter((p) => admin || p.status === 'PUBLIC')}
-        columns={['Trạng thái', 'Tên đề', 'Độ khó', 'Chủ đề', 'Tỷ lệ AC', '']}
+        columns={['Trạng thái', 'Tên đề', 'Độ khó', 'Chủ đề', 'Tỷ lệ AC']}
         search={(p) => p.title + p.slug + p.tags}
         filters={{
           'Độ khó': (p) => p.difficulty,
@@ -86,8 +100,10 @@ export function Problems() {
           <ProblemTitle key={p.id} title={p.id + '. ' + p.title} to={url(p)} />,
           <Badge value={p.difficulty} />,
           p.tags,
-          p.rate == null ? <span className="muted">Chưa có lượt nộp</span> : p.rate + '%',
-          <ChevronRight />,
+          <span className="row between">
+            {p.rate == null ? <span className="muted">Chưa có lượt nộp</span> : p.rate + '%'}
+            <ChevronRight aria-hidden="true" />
+          </span>,
         ]}
       />
     </>
@@ -102,7 +118,9 @@ export function HistoryPage() {
     <>
       <Heading title="Bài nộp" hint="Lịch sử nộp bài · Giờ Việt Nam (UTC+7)" />
       <Grid
+        className="compactGrid historyGrid"
         items={jobs}
+        searchId={(j) => j.id}
         search={(j) => j.title + (j.name || '')}
         filters={{
           'Kết quả': (j) => j.verdict || (j.status === 'PENDING' ? 'QUEUED' : j.status),

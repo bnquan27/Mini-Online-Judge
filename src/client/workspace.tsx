@@ -290,8 +290,13 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
   const [now, tick] = useState(Date.now())
   const { run, error, busy } = useAction()
   const mobile = width < 768
+  const locked = width < 1024
   const pending = busy || (!!jobId && !failure && (!job || ['PENDING', 'RUNNING'].includes(job.status)))
   const remaining = a?.limit ? a.limit - (attemptsUsed[a.id]?.[p.id] ?? 0) : Infinity
+  const previewAttempt =
+    offline && a?.limit
+      ? 'Bài nộp tạm giữ một lượt khi chờ chấm. Hệ thống sẽ hoàn lượt nếu máy chấm báo lỗi (SYSTEM_ERROR).'
+      : ''
   const late = !!a && now >= a.due,
     closed = !!a && now >= (a.end || a.due)
   const associated = assignments.find(
@@ -321,9 +326,10 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
     if (pending || closed || (submit && remaining <= 0) || !code.trim()) return
     if (
       submit &&
-      (late || remaining === 1) &&
+      (late || remaining === 1 || previewAttempt) &&
       !confirm(
-        (late ? 'Nộp muộn bị trừ ' + a!.penalty + '%. ' : '') +
+        (previewAttempt ? 'Chế độ xem thử chưa kết nối máy chấm. ' + previewAttempt + ' ' : '') +
+          (late ? 'Nộp muộn bị trừ ' + a!.penalty + '%. ' : '') +
           (remaining === 1 ? 'Đây là lượt cuối. ' : '') +
           'Xác nhận nộp bài?',
       )
@@ -384,7 +390,8 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
   )
   const preview = offline && (
     <small className="notice">
-      Chế độ xem thử · Chưa kết nối máy chấm. Bạn có thể soạn mã. Hãy liên hệ giảng viên khi cần chấm bài.
+      Chế độ xem thử · Chưa kết nối máy chấm. Bạn có thể soạn mã. Hãy liên hệ giảng viên khi cần chấm bài.{' '}
+      {previewAttempt}
     </small>
   )
   const description = (
@@ -651,11 +658,17 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
             <Panel defaultSize={45} minSize={25}>
               {description}
             </Panel>
-            <PanelResizeHandle aria-label="Đề bài và mã nguồn" disabled={width < 1024} />
+            <PanelResizeHandle
+              aria-label="Đề bài và mã nguồn"
+              aria-orientation="vertical"
+              disabled={locked}
+              aria-disabled={locked}
+              tabIndex={locked ? -1 : 0}
+            />
             <Panel minSize={32}>
               <PanelGroup direction="vertical">
                 <Panel minSize={18}>{editor}</Panel>
-                <PanelResizeHandle aria-label="Mã nguồn và kiểm thử" />
+                <PanelResizeHandle aria-label="Mã nguồn và kiểm thử" aria-orientation="horizontal" />
                 <Panel
                   ref={panel}
                   defaultSize={collapsed ? 7 : 38}

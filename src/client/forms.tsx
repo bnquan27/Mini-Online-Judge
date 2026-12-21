@@ -1,11 +1,16 @@
 import { languages } from '../shared/languages'
 import { useState, useEffect, useRef } from 'react'
-import { useNavigate, useParams, Link, Navigate } from 'react-router-dom'
+import { unstable_usePrompt, useNavigate, useParams, Link, Navigate } from 'react-router-dom'
 import { Plus, Copy, Trash2, GripVertical, ArrowUp } from 'lucide-react'
 import { initialProblem, scoreText, lang, labels, type Problem } from '../shared/model'
 import { api, Heading, Badge, useApp, useAction, Missing, Button } from './ui'
 import { Statement } from './markdown'
 export function useDirty(dirty: boolean) {
+  unstable_usePrompt({
+    when: ({ historyAction, currentLocation, nextLocation }) =>
+      dirty && historyAction === 'POP' && currentLocation.pathname !== nextLocation.pathname,
+    message: 'Bỏ thay đổi chưa lưu?',
+  })
   useEffect(() => {
     if (!dirty) return
     const leave = (e: BeforeUnloadEvent) => {

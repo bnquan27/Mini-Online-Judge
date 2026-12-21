@@ -1188,7 +1188,7 @@ summary {
     grid-area: 2/2;
     text-align: right;
   }
-  .problemGrid td:nth-child(6) {
+  .problemGrid td:last-child svg {
     display: none;
   }
   .ide main > .tabs {
@@ -1819,7 +1819,12 @@ aside[role='dialog'] {
   .assignmentGrid td:nth-child(2) {
     order: 1;
   }
-  .gradeGrid td:nth-last-child(-n + 2) {
-    order: -1;
+  .gradeGrid td:nth-child(n + 3):not(:nth-last-child(-n + 2)) {
+    order: 1;
+  }
+  .historyGrid .tools select {
+    flex: 1 1 130px;
+    min-width: 0;
+    max-width: 100%;
   }
 }

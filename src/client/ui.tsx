@@ -186,6 +186,7 @@ export function Grid<T>({
   className = '',
   render,
   search,
+  searchId,
   filters = {},
   action,
   empty = 'Chưa có dữ liệu.',
@@ -196,6 +197,7 @@ export function Grid<T>({
   columns: string[]
   render: (v: T) => ReactNode[]
   search?: (v: T) => string
+  searchId?: (v: T) => number
   filters?: Record<string, (v: T) => string>
   action?: (v: T) => void
   empty?: string
@@ -215,9 +217,12 @@ export function Grid<T>({
     const id = setTimeout(() => delay(term), 180)
     return () => clearTimeout(id)
   }, [term])
+  const id = searchId && /^#?(\d+)$/.exec(debounced.trim())?.[1]
   const rows = items.filter(
     (x) =>
-      (!search || search(x).toLowerCase().includes(debounced.toLowerCase())) &&
+      (id && searchId
+        ? searchId(x) === Number(id)
+        : !search || search(x).toLowerCase().includes(debounced.toLowerCase())) &&
       Object.entries(filters).every(([k, f]) => !params.get(k) || params.get(k) === f(x)),
   )
   const pages = Math.max(1, Math.ceil(rows.length / 12)),
