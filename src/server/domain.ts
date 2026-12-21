@@ -210,7 +210,9 @@ export function visible(j: Job, a: Assignment | undefined, admin: boolean, detai
     ...(admin ? { uid: j.uid, name: j.name } : {}),
     ...(detail ? { source: j.source } : {}),
   }
-  if (!admin && a && kind === 'SUBMIT' && !published(a)) return { ...receipt, status: 'HELD' }
+  if (!admin && a && kind === 'SUBMIT' && !published(a)) {
+    return { ...receipt, status: 'HELD' } satisfies typeof receipt & { status: 'HELD' }
+  }
   const { status, verdict, score, penalty, maximum, progress } = j
   return {
     ...receipt,
@@ -253,14 +255,20 @@ export function gradeRows(result: Awaited<ReturnType<typeof getClassData>>, u: U
     .filter((a) => a.status !== 'DRAFT' && (teacher(u) || published(a)))
     .flatMap((a) =>
       students.map((student) => {
-        const items = a.items.map(({ pid }) => {
-          const job = chosen(
-            result.jobs.filter(
-              (j) => j.aid === a.id && j.pid === pid && (!teacher(u) || ('uid' in j && j.uid === student.id)),
-            ),
-            a.last,
-          )
-          return { pid, submissionId: job?.id ?? null, score: job?.score ?? 0 }
+        const items = a.items.map(({ pid }): ClassGradeRow['items'][number] => {
+          const attempts = result.jobs
+            .filter((j) => 'score' in j)
+            .filter((j) => j.aid === a.id && j.pid === pid && (!teacher(u) || j.uid === student.id))
+          const latest = attempts.at(0)
+          const job = chosen(attempts, a.last)
+          const latestStatus = !latest
+            ? 'NONE'
+            : latest.status === 'PENDING' || latest.status === 'RUNNING'
+              ? latest.status
+              : latest.verdict === 'SYSTEM_ERROR'
+                ? 'SYSTEM_ERROR'
+                : 'GRADED'
+          return { pid, submissionId: job?.id ?? null, score: job?.score ?? 0, latestStatus }
         })
         return {
           studentId: student.id,
@@ -296,7 +304,7 @@ export async function data(q: Query, u: User, classId?: number) {
   )
   const byId = new Map(assignments.map((a) => [a.id, a]))
   const attemptsUsed: ClassData['attemptsUsed'] = {}
-  const jobs = []
+  const jobs: ReturnType<typeof visible>[] = []
   for (const j of all) {
     if (j.aid === null) {
       if (!classId && j.uid === u.id) jobs.push(visible(j, undefined, admin))

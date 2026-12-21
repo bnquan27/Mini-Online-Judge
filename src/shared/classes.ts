@@ -84,5 +84,10 @@ export type ClassGradeRow = {
   name: string
   code: string
   total: number
-  items: { pid: number; submissionId: number | null; score: number }[]
+  items: {
+    pid: number
+    submissionId: number | null
+    score: number
+    latestStatus: 'NONE' | 'PENDING' | 'RUNNING' | 'SYSTEM_ERROR' | 'GRADED'
+  }[]
 }
