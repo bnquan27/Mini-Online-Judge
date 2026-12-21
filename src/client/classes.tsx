@@ -210,7 +210,7 @@ export function ClassDetail() {
     { classId } = useParams()
   const valid = /^[1-9]\d*$/.test(classId || '') && Number.isSafeInteger(Number(classId))
   const result = useClassQuery<
-    Pick<Data, 'assignments' | 'jobs' | 'problems' | 'ranks'> & {
+    Pick<Data, 'attemptsUsed' | 'assignments' | 'jobs' | 'problems' | 'ranks'> & {
       classroom: NonNullable<Data['classroom']>
       users?: Data['users']
     }
@@ -236,6 +236,7 @@ export function ClassDetail() {
         assignments,
         problems: app.admin ? app.problems.filter((p) => p.ownerId === app.user.id) : problems,
         jobs,
+        attemptsUsed: result.value.attemptsUsed,
         ranks,
         users: users ?? [],
         classroom,
