@@ -4,9 +4,9 @@
 
 ## Mini Judge cho Windows x64 (Tauri 2)
 
-Chạy `Mini Judge_1.0.0_x64-setup.exe`, sau đó mở **Mini Judge** từ Start. Máy cần WebView2, WSL 2 với bản phân phối tên `Ubuntu-24.04` và Docker Engine có Compose v2 trong Ubuntu. Tài khoản WSL mặc định phải chạy được `docker info`. Lần đầu cần Internet để tải image và build app. Các lần sau dùng lại image đã có. Không cần cài Node.js hoặc Rust để sử dụng bộ cài.
+Chạy `Mini Judge_1.1.1_x64-setup.exe`, sau đó mở **Mini Judge** từ Start. Máy cần WebView2 và Docker Desktop cho Windows ở chế độ Linux containers. Hoàn tất thiết lập Docker Desktop lần đầu. Mini Judge tự mở Docker Desktop khi cần và dùng context `desktop-linux`. Không cần cài Ubuntu riêng. Lần đầu cần Internet để tải image và build app. Các lần sau dùng lại image đã có. Không cần cài Node.js hoặc Rust để sử dụng bộ cài.
 
-Bản desktop chạy ở `http://localhost:3030` và dùng project Compose `mini-judge-desktop` cùng volume PostgreSQL riêng. Hai tài khoản demo giống bảng bên dưới. Không nhập dữ liệu từ bản web ở cổng 3000. Chỉ dùng trên máy demo với mã tin cậy vì worker dùng Docker socket. Đóng cửa sổ không xóa dữ liệu. Khi cần dừng dịch vụ, đóng Mini Judge rồi chạy `wsl -d Ubuntu-24.04 -- docker compose -p mini-judge-desktop stop` từ thư mục có cấu hình runtime đã cài. Nhật ký khởi động ở `%LOCALAPPDATA%\vn.minijudge.desktop\logs\startup.log`.
+Bản desktop chạy ở `http://localhost:3030` và dùng project Compose `mini-judge-desktop` cùng volume PostgreSQL riêng. Hai tài khoản demo giống bảng bên dưới. Không nhập dữ liệu từ bản web ở cổng 3000. Chỉ dùng trên máy demo với mã tin cậy vì worker dùng Docker socket. Đóng cửa sổ không xóa dữ liệu. Khi cần dừng dịch vụ, đóng Mini Judge rồi dừng nhóm `mini-judge-desktop` trong Docker Desktop. Dữ liệu của bản cũ chạy Docker Engine trong Ubuntu vẫn nằm trong volume của Ubuntu và chưa được chuyển tự động sang Docker Desktop. Nhật ký khởi động ở `%LOCALAPPDATA%\vn.minijudge.desktop\logs\startup.log`.
 
 Để tạo lại bộ cài từ mã nguồn, dùng Node.js 24, Rust stable MSVC x64, Visual Studio Build Tools với Desktop development with C++ và Windows SDK.
 

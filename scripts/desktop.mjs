@@ -31,9 +31,10 @@ writeFileSync(
   lsp:
     image: ${image}-lsp
   worker:
+    restart: on-failure
     image: ${image}
     environment:
       JUDGE_NAMESPACE: "desktop-"
 `,
 )
-cpSync('src-tauri/start.sh', runtime + 'start.sh')
+writeFileSync(runtime + 'image.txt', image)

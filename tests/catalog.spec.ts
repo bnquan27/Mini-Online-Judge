@@ -78,6 +78,19 @@ async function rejectLanguage(page: Page, pid: number, language: string, aid?: n
   }
 }
 
+test('Sinh viên tìm bài LeetCode tiếng Việt và xem ví dụ', async ({ page, context }) => {
+  await asStudent(context)
+  await page.goto('/problems')
+  await page.getByRole('searchbox').fill('LC 1480')
+  await page.getByRole('link', { name: /LC 1480 · Tổng lũy kế/ }).click()
+  await expect(page.getByText(/tính tổng từ phần tử đầu/)).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^Ví dụ \d+$/ })).toHaveCount(3)
+  await expect(page.getByRole('link', { name: /Bài gốc trên LeetCode/ })).toHaveAttribute(
+    'href',
+    'https://leetcode.com/problems/running-sum-of-1d-array/',
+  )
+})
+
 test('Đề mới · chỉ Python, không có lớp hoặc mã mẫu bắt buộc', async ({ page, context }) => {
   await createProblem(page, name('Chỉ Python'))
   await expect(page.getByText(/Phương thức của Solution/)).toHaveCount(0)

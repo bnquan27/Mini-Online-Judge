@@ -4,6 +4,8 @@ import { api } from '../src/server/api'
 import { connect } from '../src/server/db'
 import {
   initialProblem,
+  problem,
+  type Problem,
   initialAssignment,
   chosen,
   scoreChange,
@@ -40,6 +42,35 @@ afterAll(async () => {
   await db.close()
 })
 const body = () => ({ language: 'py', source: 'print(5)', request: crypto.randomUUID() })
+test('Vietnamese LeetCode samples keep teacher edits and hide grading cases', async () => {
+  const samples = async (cookie: string) => {
+    const { problems } = (await call('data', cookie)).json<{ problems: Problem[] }>()
+    return problems.filter((p) => p.slug.startsWith('lc-'))
+  }
+  const bank = await samples(teacher)
+  expect(bank).toHaveLength(300)
+  expect(new Set(bank.map((p) => p.slug.split('-')[1])).size).toBe(300)
+  for (const p of bank) {
+    problem.parse(p)
+    expect(p.status).toBe('PUBLIC')
+    expect(p.statement).toMatch(/### Input[\s\S]+### Output[\s\S]+### Ràng buộc/)
+    expect(p.tests.filter((t) => !t.sample)).toHaveLength(5)
+    expect(new Set(p.tests.map((t) => t.input)).size).toBe(p.tests.length)
+    expect(p.tests.every((t) => t.weight > 0 && (t.input || t.emptyInput) && (t.expected || t.emptyOutput))).toBe(true)
+  }
+  const visible = await samples(student)
+  expect(visible).toHaveLength(300)
+  expect(visible.flatMap((p) => p.tests)).toHaveLength(746)
+  expect(visible.every((p) => p.tests.length >= 2 && p.tests.every((t) => t.sample))).toBe(true)
+  const first = bank[0]
+  const title = 'Đề đã chỉnh sửa'
+  expect((await call('problems', teacher, { ...first, title })).statusCode).toBe(200)
+  await db.init()
+  const again = await samples(teacher)
+  expect(again).toHaveLength(300)
+  expect(again.find((p) => p.slug === first.slug)).toMatchObject({ id: first.id, title })
+})
+
 test('registration identifies conflicting and invalid fields', async () => {
   const user = { code: 'unique-id', name: 'Test User', email: 'unique@example.org', password }
   for (const [field, value, status] of [
