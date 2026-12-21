@@ -45,6 +45,8 @@ export const problem = z.object({
       z.object({
         input: text,
         expected: text,
+        emptyInput: z.literal(true).optional(),
+        emptyOutput: z.literal(true).optional(),
         sample: flag,
         weight: num.max(100000),
       }),
@@ -173,6 +175,19 @@ export function chosen(jobs: Job[], last: boolean) {
   return jobs
     .filter((j) => j.score != null)
     .sort((a, b) => (last ? b.id - a.id : b.score! - a.score! || a.id - b.id))[0]
+}
+export function scoreChange(job: Job, jobs: Job[]) {
+  if (job.kind !== 'SUBMIT' || job.score == null) return
+  const previous = jobs.filter(
+    (j) =>
+      j.id < job.id &&
+      j.kind === 'SUBMIT' &&
+      j.uid === job.uid &&
+      j.pid === job.pid &&
+      j.aid === job.aid,
+  )
+  const best = chosen(previous, false)?.score
+  if (best != null) return Number((job.score - best).toFixed(2))
 }
 export const scoreText = (x?: number | null) =>
   x == null ? '—' : Number(x.toFixed(2)).toLocaleString('vi-VN')

@@ -19,7 +19,7 @@ import {
   CodeXml,
   Check,
 } from 'lucide-react'
-import { lang, phase, scoreText, type Job, type Assignment, type Problem } from '../shared/model'
+import { lang, phase, scoreChange, scoreText, type Job, type Assignment, type Problem } from '../shared/model'
 import { api, useApp, Missing, Modal, Button, date, useAction } from './ui'
 import { Statement } from './markdown'
 import { Verdict } from './pages'
@@ -67,6 +67,7 @@ function useJob(id?: number) {
   }
 }
 function Results({ j }: { j: Detail }) {
+  const { jobs } = useApp()
   const [clock, tick] = useState(Date.now())
   useEffect(() => {
     if (j.status !== 'PENDING') return
@@ -83,6 +84,7 @@ function Results({ j }: { j: Detail }) {
         {elapsed >= 20 && !j.progress && ' · Máy chấm đang bận hoặc ngoại tuyến.'}
       </div>
     )
+  const change = scoreChange(j, jobs)
   return (
     <div className="stack">
       <div className="row">
@@ -103,6 +105,13 @@ function Results({ j }: { j: Detail }) {
         )}
       </div>
       {j.output && <pre>{j.output}</pre>}
+      {change != null && (
+        <p>
+          {change === 0
+            ? 'Bằng điểm tốt nhất trước đó'
+            : (change > 0 ? '+' : '') + scoreText(change) + ' điểm so với điểm tốt nhất trước đó'}
+        </p>
+      )}
       {j.results.map((r) =>
         r.hidden ? (
           <small key={r.index}>

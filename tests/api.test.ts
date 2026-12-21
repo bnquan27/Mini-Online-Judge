@@ -6,6 +6,7 @@ import {
   initialProblem,
   initialAssignment,
   chosen,
+  scoreChange,
   phase,
   published,
   type Job,
@@ -39,6 +40,60 @@ afterAll(async () => {
   await db.close()
 })
 const body = () => ({ language: 'py', source: 'print(5)', request: crypto.randomUUID() })
+test('registration identifies conflicting and invalid fields', async () => {
+  const user = { code: 'unique-id', name: 'Test User', email: 'unique@example.org', password }
+  for (const [field, value, status] of [
+    ['code', '00123', 409],
+    ['email', 'STUDENT@demo.vn', 409],
+    ['name', '  ', 400],
+    ['password', 'short', 400],
+    ['email', 'invalid', 400],
+  ] as const) {
+    const response = await call('auth/register', '', { ...user, [field]: value })
+    expect(response.statusCode).toBe(status)
+    expect(response.json().field).toBe(field)
+    expect(response.cookies).toHaveLength(0)
+  }
+})
+
+test('publishing requires separate confirmation for empty stdin and stdout', async () => {
+  const sample = { input: '', expected: '', sample: true, weight: 1 }
+  const hidden = { input: '0', expected: '0', sample: false, weight: 1 }
+  const p = { ...initialProblem, slug: 'empty-data', title: 'Empty', statement: 'Empty' }
+  const draft = await call('problems', teacher, { ...p, tests: [sample, hidden] })
+  expect(draft.statusCode).toBe(200)
+  const publish = (flags: object) =>
+    call('problems', teacher, {
+      ...p,
+      id: draft.json().id,
+      status: 'PRIVATE',
+      tests: [{ ...sample, ...flags }, hidden],
+    })
+  expect((await publish({})).statusCode).toBe(400)
+  expect((await publish({ emptyInput: true })).statusCode).toBe(400)
+  expect((await publish({ emptyOutput: true })).statusCode).toBe(400)
+  expect((await publish({ emptyInput: true, emptyOutput: true })).statusCode).toBe(200)
+})
+
+test('existing published empty cases keep their meaning when changing visibility', async () => {
+  const problem = {
+    ...initialProblem,
+    slug: 'legacy-empty',
+    title: 'Legacy',
+    statement: 'Copy',
+    status: 'PUBLIC',
+    tests: [
+      { input: '', expected: '', sample: true, weight: 1 },
+      { input: 'a', expected: 'a', sample: false, weight: 1 },
+    ],
+  }
+  await db.q(sql`insert into problems(slug,data) values(${problem.slug},${JSON.stringify(problem)})`)
+  const { problems } = (await call('data', teacher)).json()
+  const legacy = problems.find((p: typeof problem) => p.slug === problem.slug)
+  expect(legacy.tests[0]).toMatchObject({ emptyInput: true, emptyOutput: true })
+  expect((await call('problems', teacher, { ...legacy, status: 'PRIVATE' })).statusCode).toBe(200)
+})
+
 test('approval, roles, revocation, reset, CSRF', async () => {
   const info = { email: 'new@example.org', name: 'Test User', code: '00003' }
   const reg = await call('auth/register', '', { ...info, password, role: 'instructor' })
@@ -189,6 +244,30 @@ test('infrastructure errors release the attempt and do not grade practice', asyn
   expect((await call('submissions/' + retry.id, student)).json().score).toBe(10)
   expect((await send()).statusCode).toBe(409)
 })
+test('score change compares earlier graded submissions in the same context only', () => {
+  const job = {
+    id: 8, uid: 1, pid: 2, aid: 3, kind: 'SUBMIT', status: 'DONE', score: 2.4,
+  } as Job
+  const other = { ...job, id: 1, score: 10 }
+  const unrelated = [
+    { ...other, uid: 4 },
+    { ...other, pid: 4 },
+    { ...other, aid: 4 },
+    { ...other, aid: null },
+    { ...other, id: 9 },
+    { ...other, kind: 'RUN' },
+    { ...other, score: undefined },
+    job,
+  ]
+  expect(scoreChange(job, unrelated)).toBeUndefined()
+  const jobs = [...unrelated, { ...other, score: 4 }, { ...other, id: 7, score: 0 }]
+  expect(scoreChange(job, jobs)).toBe(-1.6)
+  expect(scoreChange({ ...job, score: 4 }, jobs)).toBe(0)
+  expect(scoreChange({ ...job, score: 5 }, jobs)).toBe(1)
+  expect(scoreChange({ ...job, score: undefined, status: 'HELD' }, jobs)).toBeUndefined()
+  expect(scoreChange({ ...job, kind: 'RUN' }, jobs)).toBeUndefined()
+})
+
 test('selection by receipt order, weight zero and checkers', () => {
   const jobs = [
     { id: 1, score: 8 },

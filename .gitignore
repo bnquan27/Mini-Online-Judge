@@ -10,6 +10,8 @@ playwright-report/
 *.[lL][oO][gG]-*
 [lL][oO][gG]/
 [lL][oO][gG][sS]/
+*.log
+logs/
 .data-preview/
 src-tauri/target/
 src-tauri/gen/

@@ -52,7 +52,16 @@ function standardProblem({ solution, ...p }: Problem & { solution?: Signature })
 }
 export async function catalog(q: Query) {
   const problems = (await q<{ id: number; data: Problem }>(sql`select * from problems order by id`)).map(
-    (r) => standardProblem({ ...initialProblem, ...r.data, id: r.id }),
+    ({ data, id }) => {
+      const p = standardProblem({ ...initialProblem, ...data, id })
+      if (p.status !== 'DRAFT') {
+        for (const t of p.tests) {
+          if (t.input === '') t.emptyInput = true
+          if (t.expected === '') t.emptyOutput = true
+        }
+      }
+      return p
+    },
   )
   const assignments = (
     await q<{ id: number; data: Assignment }>(sql`select * from assignments order by id desc`)
@@ -73,6 +82,10 @@ export async function saveProblem(q: Query, p: Problem) {
       'Ngôn ngữ này đang được chỉ định trong bài thực hành.',
       400,
     )
+  for (const t of p.tests) {
+    if (t.input !== '') delete t.emptyInput
+    if (t.expected !== '') delete t.emptyOutput
+  }
   if (p.status !== 'DRAFT') {
     check(
       p.statement.trim() &&
@@ -82,6 +95,10 @@ export async function saveProblem(q: Query, p: Problem) {
       'Cần nội dung đề, test mẫu, test ẩn và tổng trọng số dương.',
       400,
     )
+    for (const [i, t] of p.tests.entries()) {
+      check(t.input || t.emptyInput, `Nhập Input test ${i + 1} hoặc xác nhận Input rỗng.`, 400)
+      check(t.expected || t.emptyOutput, `Nhập Output test ${i + 1} hoặc xác nhận Output rỗng.`, 400)
+    }
   }
   if (old) {
     check(p.status !== 'DRAFT' || old.status === 'DRAFT', 'Không thể chuyển đề đã xuất bản về nháp.', 400)

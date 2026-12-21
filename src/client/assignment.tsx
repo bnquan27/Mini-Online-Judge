@@ -4,6 +4,7 @@ import { Plus, GripVertical, Trash2, ArrowUp } from 'lucide-react'
 import { lang, initialAssignment, phase, scoreText, type Assignment } from '../shared/model'
 import { api, Heading, Badge, Missing, useAction, useApp, Button } from './ui'
 import { useDirty, reorder } from './forms'
+import { AssignmentDetail } from './pages'
 export function AssignmentForm() {
   const { assignments, problems, refresh } = useApp(),
     { id } = useParams(),
@@ -11,10 +12,12 @@ export function AssignmentForm() {
   const original = assignments.find((a) => a.id === Number(id)) || initialAssignment
   const [a, set] = useState(original),
     [query, search] = useState(''),
+    [preview, setPreview] = useState(false),
     drag = useRef(0)
   const { busy, run, error } = useAction()
   useDirty(JSON.stringify(a) !== JSON.stringify(original))
   if (id && !original.id) return <Missing />
+  if (preview) return <AssignmentDetail a={a} onBack={() => setPreview(false)} />
   const locked = a.status !== 'DRAFT'
   function edit(patch: Partial<Assignment>) {
     set({ ...a, ...patch })
@@ -47,6 +50,7 @@ export function AssignmentForm() {
         hint="Áp dụng cho toàn lớp · Giờ Việt Nam (UTC+7)"
       >
         <Badge value={phase(a)} />
+        {!locked && <button disabled={busy} onClick={() => setPreview(true)}>Xem trước</button>}
         {id && <button onClick={() => save('DRAFT', true)}>Nhân bản</button>}
       </Heading>
       <div className="stack">
