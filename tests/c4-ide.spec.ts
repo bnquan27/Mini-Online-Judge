@@ -164,3 +164,30 @@ for (const verdict of ['WA', 'CE'])
         await expect(page.locator('.diff')).toContainText(label)
     }
   })
+
+for (const width of [390, 1366])
+  test('N17 trạng thái lưu nháp ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto('/problems/1')
+    if (width === 390) await page.getByRole('button', { name: 'Mã nguồn' }).click()
+    await page.locator('.monaco-editor').first().click()
+    await page.keyboard.insertText('print(4321)')
+    const status = page.getByRole('status', { name: 'Đã lưu' })
+    await expect(status.locator('svg')).toBeInViewport({ ratio: 1 })
+    await expect(page.getByTitle('Toàn màn hình')).toBeInViewport({ ratio: 1 })
+    await page.evaluate(() => {
+      Object.defineProperty(window, 'localStorage', {
+        value: new Proxy(
+          {},
+          {
+            set() {
+              throw new Error('quota')
+            },
+          },
+        ),
+      })
+    })
+    await page.keyboard.insertText('a')
+    await expect(page.getByText(/Lưu thất bại/)).toBeVisible()
+    await expect(status).toHaveCount(0)
+  })

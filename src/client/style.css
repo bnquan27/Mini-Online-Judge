@@ -945,6 +945,12 @@ article ol {
   border-bottom: 2px solid var(--accent);
   color: var(--accent);
 }
+.draftSaved {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  color: var(--green);
+}
 .tabs small svg.lucide {
   width: 14px;
   margin-right: 4px;
@@ -1077,9 +1083,6 @@ article ol {
   }
   .tabs button {
     padding: 5px;
-  }
-  .tabs small svg {
-    display: none;
   }
   h1 {
     font-size: 23px;

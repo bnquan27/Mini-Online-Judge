@@ -114,7 +114,13 @@ export function Verdict({ j }: { j: Job }) {
   return <Badge value={j.verdict || (j.status === 'PENDING' ? 'QUEUED' : j.status)} />
 }
 export function HistoryPage() {
-  const { jobs, admin, assignments } = useApp()
+  const { jobs, admin, assignments, classes } = useApp()
+  const classNames = new Map(classes?.map((c) => [c.id, c.name]))
+  const sources = new Map(assignments.map((a) => [
+    String(a.id),
+    (classNames.get(a.classId) || 'Lớp #' + a.classId) + ' · ' + a.title + ' (#' + a.id + ')',
+  ]))
+  sources.set('practice', 'Luyện tập')
   return (
     <>
       <Heading title="Bài nộp" hint="Lịch sử nộp bài · Giờ Việt Nam (UTC+7)" />
@@ -126,7 +132,10 @@ export function HistoryPage() {
         filters={{
           'Kết quả': (j) => j.verdict || (j.status === 'PENDING' ? 'QUEUED' : j.status),
           'Ngôn ngữ': (j) => lang(j.language),
-          'Nguồn bài': (j) => assignments.find((a) => a.id === j.aid)?.title || 'Luyện tập',
+          'Nguồn bài': (j) => j.aid ? String(j.aid) : 'practice',
+        }}
+        filterLabels={{
+          'Nguồn bài': (id) => sources.get(id) ?? 'Bài thực hành #' + id,
         }}
         columns={[
           'Mã',

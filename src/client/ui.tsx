@@ -188,6 +188,7 @@ export function Grid<T>({
   search,
   searchId,
   filters = {},
+  filterLabels,
   action,
   empty = 'Chưa có dữ liệu.',
   extra,
@@ -199,6 +200,7 @@ export function Grid<T>({
   search?: (v: T) => string
   searchId?: (v: T) => number
   filters?: Record<string, (v: T) => string>
+  filterLabels?: Record<string, (value: string) => string>
   action?: (v: T) => void
   empty?: string
   extra?: ReactNode
@@ -258,7 +260,7 @@ export function Grid<T>({
               <option value="">{k}</option>
               {[...new Set(items.map(f))].filter(Boolean).map((v) => (
                 <option key={v} value={v}>
-                  {labels[v] || v}
+                  {filterLabels?.[k]?.(v) ?? labels[v] ?? v}
                 </option>
               ))}
             </select>

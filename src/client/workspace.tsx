@@ -457,14 +457,14 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
             </option>
           ))}
         </select>
-        <small className="grow">
+        <div className="grow">
           {saved && (
-            <>
-              <Check />
+            <small className="draftSaved" role="status" aria-label="Đã lưu" title="Đã lưu">
+              <Check aria-hidden="true" />
               Đã lưu
-            </>
+            </small>
           )}
-        </small>
+        </div>
         <button title="Sao chép" onClick={() => navigator.clipboard.writeText(code)}>
           <Copy />
         </button>

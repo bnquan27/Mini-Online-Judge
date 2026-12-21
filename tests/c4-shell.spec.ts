@@ -323,3 +323,40 @@ test('N13 N15 nhóm lớp và tên truy cập phân biệt từng đề', async 
   await expect(page.getByRole('button', { name: 'Thu gọn #8' })).toHaveAttribute('aria-expanded', 'true')
   await expect(page).toHaveURL(/problems$/)
 })
+
+for (const role of ['instructor', 'student'])
+  test('N16 lọc theo bài trùng tên ở hai lớp ' + role, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const classes = [classroom, { ...classroom, id: 22, name: 'Giải thuật' }]
+    const assignments = [
+      { id: 31, title: 'Tuần 1', classId: 21 },
+      { id: 32, title: 'Tuần 1', classId: 22 },
+      { id: 33, title: 'Luyện tập', classId: 21 },
+    ]
+    const jobs = [31, 32, 33, null].map((aid, i) => ({
+      aid,
+      id: i + 901,
+      title: 'Đề A',
+      name: 'Minh An',
+      created: Date.now(),
+      score: 1,
+      language: 'py',
+      verdict: 'AC',
+    }))
+    await account(page, role, { classes, assignments, jobs })
+    await page.goto(role === 'student' ? '/submissions' : '/teacher/submissions')
+    const select = page.getByLabel('Nguồn bài')
+    await expect(select.locator('option')).toHaveCount(5)
+    for (const [key, label, id] of [
+      ['31', 'Lập trình · Tuần 1', '901'],
+      ['32', 'Giải thuật · Tuần 1', '902'],
+      ['33', 'Lập trình · Luyện tập', '903'],
+      ['practice', 'Luyện tập', '904'],
+    ]) {
+      await expect(select.locator('option[value="' + key + '"]')).toContainText(label)
+      await select.selectOption(key)
+      await expect(page.locator('tbody a')).toHaveText('#' + id)
+    }
+    await page.reload()
+    await expect(page.locator('tbody a')).toHaveText('#904')
+  })
