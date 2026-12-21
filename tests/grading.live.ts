@@ -276,6 +276,19 @@ test('RANK-01 · Luyện tập AC hai lần chỉ tính một đề và không c
   await expect(page.getByText('Chưa nộp', { exact: true })).toBeVisible()
 })
 
+test('LeetCode 1480 · Chấm tổng lũy kế bằng stdin và stdout', async () => {
+  const { problems } = await (await teacher.get('/api/data')).json()
+  const p = problems.find((item: { slug: string }) => item.slug === 'lc-1480-running-sum-of-1d-array')
+  const { id } = await post(teacher, 'problems/' + p.id + '/submissions', {
+    request: randomUUID(),
+    language: 'py',
+    source: 'from itertools import accumulate\ninput()\nprint(*accumulate(map(int, input().split())))',
+  })
+  const job = await result(teacher, id)
+  expect(job.verdict).toBe('AC')
+  expect(job.results).toHaveLength(8)
+})
+
 test('TEST-01 · Chấm chính xác stdin và stdout rỗng đã xác nhận', async () => {
   const { id } = await post(teacher, 'problems', {
     ...initialProblem,

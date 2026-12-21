@@ -112,6 +112,15 @@ export async function connect(path = process.env.DATA_DIR || '.data') {
       await run(
         sql`insert into problems(slug,data) select ${problem.slug},${JSON.stringify(problem)} where not exists(select 1 from problems where slug=${problem.slug})`,
       )
+      const samples = readFileSync(new URL('./samples/leetcode-vi.json', import.meta.url), 'utf8')
+      const defaults = JSON.stringify({ ...initialProblem, status: 'PUBLIC' })
+      await run(sql`
+        insert into problems(slug, data)
+        select item->>'slug', ${defaults}::jsonb || item
+        from jsonb_array_elements(${samples}::jsonb) as item
+        where not exists (select 1 from problems where slug = item->>'slug')
+        on conflict (slug) do nothing
+      `)
     })
   }
   return {
