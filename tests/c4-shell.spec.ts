@@ -262,6 +262,8 @@ for (const role of ['student', 'instructor']) {
     for (const filter of await page.getByRole('combobox').all())
       expect(await filter.evaluate((e) => e.clientWidth)).toBeGreaterThan(120)
     for (const q of ['#901', '901', 'Đề tổng']) {
+      await page.getByLabel('Tìm kiếm').clear()
+      await expect(page.locator('tbody tr')).toHaveCount(2)
       await page.getByLabel('Tìm kiếm').fill(q)
       await expect(page.locator('tbody tr')).toHaveCount(1)
       await expect(row.getByRole('link')).toHaveText('#901')
@@ -278,4 +280,46 @@ test('N08 N10 ẩn nút thừa và cột trang trí', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
   await expect(page.getByRole('columnheader')).toHaveCount(5)
   await expect(row.getByRole('cell')).toHaveCount(5)
+})
+
+test('N11 N12 tìm số theo đề khi không trùng mã bài nộp', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const job = {
+    id: 901,
+    name: 'Minh An',
+    title: 'LC 1287',
+    verdict: 'WA',
+    score: 3,
+    language: 'py',
+    created: Date.now(),
+  }
+  await account(page, 'instructor', { jobs: [job, { ...job, id: 9012, title: 'LC 901' }] })
+  await page.goto('/teacher/submissions')
+  const input = page.getByLabel('Tìm kiếm')
+  for (const q of ['1287', 'LC 1287', '901', '#901']) {
+    await input.clear()
+    await expect(page.locator('tbody tr')).toHaveCount(2)
+    await input.fill(q)
+    await expect(page.locator('tbody tr')).toHaveCount(1)
+    await expect(page.locator('tbody a')).toHaveText('#901')
+  }
+  await input.fill('#1287')
+  await expect(page.getByText('Không có kết quả phù hợp.')).toBeVisible()
+  await expect(input).toHaveAttribute('placeholder', /Tên đề.*#mã/)
+  await expect(page.getByLabel('Nguồn bài')).toBeVisible()
+})
+test('N13 N15 nhóm lớp và tên truy cập phân biệt từng đề', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await account(page, 'student', { problems: [problem, { ...problem, id: 8 }] })
+  await page.goto('/problems')
+  await page.getByLabel('Mở menu').click()
+  const group = page.getByRole('group', { name: 'Lớp học' })
+  await expect(group.getByRole('link')).toHaveCount(4)
+  await page.keyboard.press('Escape')
+  const first = page.getByRole('button', { name: 'Xem đủ tên đề #7' })
+  const second = page.getByRole('button', { name: 'Xem đủ tên đề #8' })
+  await second.press('Enter')
+  await expect(first).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByRole('button', { name: 'Thu gọn #8' })).toHaveAttribute('aria-expanded', 'true')
+  await expect(page).toHaveURL(/problems$/)
 })

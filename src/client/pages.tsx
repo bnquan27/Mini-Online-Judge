@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import { phase, published, scoreText, lang, type Job, type Assignment } from '../shared/model'
 import { ClassLoad, useClassQuery, useApp, Grid, Heading, Badge, Missing, Empty, date } from './ui'
-function ProblemTitle({ title, to }: { title: string; to: string }) {
+function ProblemTitle({ id, title, to }: { id: number; title: string; to: string }) {
   const [expanded, toggle] = useState(false)
   const [clipped, setClipped] = useState(false)
   const link = useRef<HTMLAnchorElement>(null)
@@ -31,7 +31,7 @@ function ProblemTitle({ title, to }: { title: string; to: string }) {
   return (
     <>
       <Link ref={link} className={expanded ? '' : 'shortTitle'} to={to}>
-        {title}
+        {id}. {title}
       </Link>
       {clipped && (
         <button
@@ -43,6 +43,7 @@ function ProblemTitle({ title, to }: { title: string; to: string }) {
           }}
         >
           {expanded ? 'Thu gọn' : 'Xem đủ tên đề'}
+          <span className="sr-only"> #{id}</span>
         </button>
       )}
     </>
@@ -97,7 +98,7 @@ export function Problems() {
               {p.solved}
             </span>
           ),
-          <ProblemTitle key={p.id} title={p.id + '. ' + p.title} to={url(p)} />,
+          <ProblemTitle key={p.id} id={p.id} title={p.title} to={url(p)} />,
           <Badge value={p.difficulty} />,
           p.tags,
           <span className="row between">
@@ -125,7 +126,7 @@ export function HistoryPage() {
         filters={{
           'Kết quả': (j) => j.verdict || (j.status === 'PENDING' ? 'QUEUED' : j.status),
           'Ngôn ngữ': (j) => lang(j.language),
-          'Ngữ cảnh': (j) => assignments.find((a) => a.id === j.aid)?.title || 'Luyện tập',
+          'Nguồn bài': (j) => assignments.find((a) => a.id === j.aid)?.title || 'Luyện tập',
         }}
         columns={[
           'Mã',

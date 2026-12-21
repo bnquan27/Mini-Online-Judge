@@ -473,6 +473,13 @@ aside nav {
   padding-top: 16px;
   overflow-y: auto;
 }
+aside .navGroup {
+  display: block;
+  padding: 10px 12px 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
 aside a:not(.brand),
 aside button {
   width: 100%;

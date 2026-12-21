@@ -211,22 +211,36 @@ function App() {
   ] as const
   const label =
     path === '/profile' ? 'Hồ sơ cá nhân' : links.findLast(([k]) => path.startsWith(base + '/' + k))?.[1]
+  const renderLinks = (items: readonly (typeof links)[number][]) =>
+    items.map(([k, name, Icon]) => (
+      <NavLink key={k} end={k === 'classes'} title={name} to={base + '/' + k}>
+        <Icon />
+        <span>{name}</span>
+        {k === 'classes/invitations' && !!data.invitationCount && <b>{data.invitationCount}</b>}
+        {(k === 'classes/requests' || (admin && k === 'classes')) && !!data.requestCount && (
+          <b>{data.requestCount}</b>
+        )}
+      </NavLink>
+    ))
   const sidebar = (
     <aside {...(mobile ? {} : { id: 'sidebar' })}>
       {mobile && <Dialog.Title className="sr-only">Menu chính</Dialog.Title>}
       {mobile && <Dialog.Close>Đóng menu</Dialog.Close>}
       <Brand />
       <nav onClick={() => menu(false)}>
-        {links.map(([k, name, Icon]) => (
-          <NavLink key={k} end={k === 'classes'} title={name} to={base + '/' + k}>
-            <Icon />
-            <span>{name}</span>
-            {k === 'classes/invitations' && !!data.invitationCount && <b>{data.invitationCount}</b>}
-            {(k === 'classes/requests' || (admin && k === 'classes')) && !!data.requestCount && (
-              <b>{data.requestCount}</b>
-            )}
-          </NavLink>
-        ))}
+        {admin ? renderLinks(links) : (
+          <>
+            {renderLinks(links.filter(([k]) => k === 'dashboard'))}
+            <div role="group" aria-label="Lớp học">
+              <span className="navGroup">Lớp học</span>
+              {renderLinks(links.filter(([k]) => k.startsWith('classes')))}
+            </div>
+            <div role="group" aria-label="Luyện tập">
+              <span className="navGroup">Luyện tập</span>
+              {renderLinks(links.filter(([k]) => k !== 'dashboard' && !k.startsWith('classes')))}
+            </div>
+          </>
+        )}
       </nav>
       <NavLink onClick={() => menu(false)} to="/profile" title="Hồ sơ cá nhân">
         <UserRound />

@@ -217,12 +217,14 @@ export function Grid<T>({
     const id = setTimeout(() => delay(term), 180)
     return () => clearTimeout(id)
   }, [term])
-  const id = searchId && /^#?(\d+)$/.exec(debounced.trim())?.[1]
+  const termToMatch = debounced.trim().toLowerCase()
+  const id = searchId && /^#?(\d+)$/.exec(termToMatch)?.[1]
+  const byId = id && searchId && (termToMatch.startsWith('#') || items.some((x) => searchId(x) === Number(id)))
   const rows = items.filter(
     (x) =>
-      (id && searchId
+      (byId && searchId
         ? searchId(x) === Number(id)
-        : !search || search(x).toLowerCase().includes(debounced.toLowerCase())) &&
+        : !search || search(x).toLowerCase().includes(termToMatch)) &&
       Object.entries(filters).every(([k, f]) => !params.get(k) || params.get(k) === f(x)),
   )
   const pages = Math.max(1, Math.ceil(rows.length / 12)),
@@ -237,7 +239,7 @@ export function Grid<T>({
               <input
                 type="search"
                 aria-label="Tìm kiếm"
-                placeholder="Tìm kiếm"
+                placeholder={searchId ? 'Tên đề hoặc #mã bài nộp' : 'Tìm kiếm'}
                 value={term}
                 onChange={(e) => {
                   query(e.target.value)

@@ -295,7 +295,7 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
   const remaining = a?.limit ? a.limit - (attemptsUsed[a.id]?.[p.id] ?? 0) : Infinity
   const previewAttempt =
     offline && a?.limit
-      ? 'Bài nộp tạm giữ một lượt khi chờ chấm. Hệ thống sẽ hoàn lượt nếu máy chấm báo lỗi (SYSTEM_ERROR).'
+      ? 'Bài nộp tạm giữ một lượt khi chờ chấm. Hệ thống sẽ hoàn lượt nếu máy chấm báo lỗi.'
       : ''
   const late = !!a && now >= a.due,
     closed = !!a && now >= (a.end || a.due)

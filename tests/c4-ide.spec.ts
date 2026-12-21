@@ -45,7 +45,7 @@ test('N02 · Nút nộp và Ctrl+Enter cùng giải thích lượt tạm giữ',
   await page.goto('/assignments/12/problems/1')
   const submit = page.getByRole('button', { name: 'Nộp bài' })
   await expect(submit).toBeEnabled()
-  const message = /tạm giữ một lượt.*hoàn lượt.*SYSTEM_ERROR/
+  const message = /tạm giữ một lượt.*hoàn lượt.*máy chấm.*lỗi/
   await expect(page.locator('main > .notice')).toContainText(message)
   const dialogs: string[] = []
   page.on('dialog', async (dialog) => {
@@ -58,6 +58,8 @@ test('N02 · Nút nộp và Ctrl+Enter cùng giải thích lượt tạm giữ',
   expect(dialogs[0]).toMatch(message)
   expect(dialogs[0]).toContain('lượt cuối')
   expect(dialogs[1]).toBe(dialogs[0])
+  expect(dialogs[0]).not.toContain('SYSTEM_ERROR')
+  await expect(page.locator('main > .notice')).not.toContainText('SYSTEM_ERROR')
   await expect(submit).toBeEnabled()
 })
 
