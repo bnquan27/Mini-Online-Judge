@@ -36,14 +36,16 @@ test('worker isolates equal submission IDs during grading and lease expiry', asy
   try {
     Object.assign(process.env, { JUDGE_PROJECT: project, JUDGE_NAMESPACE: namespace, PY_IMAGE: image })
     await db.init()
-    for (const mode of ['grade', 'expire']) {
-      const tests = [{ sample: true, input: '5', expected: '5', weight: 1 }]
+    for (const mode of ['light-first', 'heavy-first', 'expire']) {
+      const sizes = mode === 'heavy-first' ? [32, 1] : [1, 32]
+      const tests = sizes.map((size) => ({ sample: true, input: String(size), expected: '5', weight: 1 }))
+      const source = 'data = bytearray(int(input()) * 1024 * 1024); print(5)'
       const snapshot = JSON.stringify({ ...initialProblem, tests })
       await db.q(sql`insert into submissions(uid,pid,request,kind,language,source,created,late,penalty,maximum,snapshot)
-        values(2,1,${randomUUID()},'SUBMIT','py','print(input())',1,false,0,10,${snapshot})`)
+        values(2,1,${randomUUID()},'SUBMIT','py',${source},1,false,0,10,${snapshot})`)
       const job = await claim(db.q)
       const other = await fixture(project + '-other', job.id)
-      if (mode === 'grade') {
+      if (mode !== 'expire') {
         await grade(db.q, job)
       } else {
         await fixture(project, job.id)
@@ -51,7 +53,17 @@ test('worker isolates equal submission IDs during grading and lease expiry', asy
         for (const row of await reap(db.q)) await cleanup(row.id)
       }
       const [result] = await db.q<Job>(sql`select * from submissions where id=${job.id}`)
-      expect(result.verdict).toBe(mode === 'grade' ? 'AC' : 'SYSTEM_ERROR')
+      expect(result.verdict).toBe(mode === 'expire' ? 'SYSTEM_ERROR' : 'AC')
+      if (mode !== 'expire') {
+        const [first, second] = result.results.map((r) => r.kb)
+        test.info().annotations.push({ type: mode, description: JSON.stringify([first, second]) })
+        if (first != null && second != null) {
+          expect(second).toBeGreaterThanOrEqual(first)
+          expect(second).toBeGreaterThanOrEqual(32 * 1024)
+        } else {
+          expect([first, second]).toEqual([undefined, undefined])
+        }
+      }
       const remaining = await docker.listContainers({
         all: true,
         filters: JSON.stringify({ label: ['oj.namespace=' + namespace, 'oj.submission=' + job.id] }),

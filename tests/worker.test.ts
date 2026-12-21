@@ -9,6 +9,7 @@ const mock = vi.hoisted(() => ({
   create: vi.fn(),
   list: vi.fn(),
   get: vi.fn(),
+  peak: vi.fn(() => ({ out: '65536', code: 0 })),
   remove: vi.fn(),
   steps: [] as { code: number; out?: string; err?: string; oom?: boolean }[],
 }))
@@ -46,7 +47,8 @@ beforeAll(async () => {
       remove: mock.remove,
       inspect: async () => ({ State: { OOMKilled: oom } }),
       exec: async ({ Cmd }: { Cmd: string[] }) => {
-        const step = Cmd[0] === 'cat' ? { out: '65536', code: 0 } : mock.steps.shift()
+        const step: (typeof mock.steps)[number] | undefined =
+          Cmd[0] === 'cat' ? mock.peak() : mock.steps.shift()
         if (!step) throw Error('Missing response')
         oom = !!step.oom
         return {
@@ -136,6 +138,19 @@ test('restricted runner, partial credit and no hidden output stored', async () =
   )
   expect(mock.get.mock.calls).toEqual([['test']])
   expect(mock.remove).toHaveBeenCalledWith({ force: true })
+})
+test('reports container peak only for samples and ignores failed or invalid reads', async () => {
+  const pass = { code: 0, out: '5' }
+  mock.peak.mockClear()
+  const j = await run([pass, pass], 'py')
+  expect(j.results[0].kb).toBe(64)
+  expect(mock.peak).toHaveBeenCalledTimes(1)
+  for (const reading of [{ code: 1, out: '8192' }, { code: 0, out: '-1024' }]) {
+    mock.peak.mockReturnValueOnce(reading)
+    const next = await run([pass], 'py')
+    expect(next.verdict).toBe('AC')
+    expect(next.results[0].kb).toBeUndefined()
+  }
 })
 test('compilation failure returns diagnostics and releases the queue', async () => {
   const j = await run([{ code: 0 }], 'compile-error')
