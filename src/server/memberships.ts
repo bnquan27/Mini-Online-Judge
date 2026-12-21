@@ -85,6 +85,7 @@ export async function listMembers(
 ) {
   await requireClassOwner(q, user, id)
   const from = sql`from class_members m join users u on u.id=m.student_id where m.class_id=${id}
+ and (m.status<>'ACTIVE' or u.status='ACTIVE')
  ${status ? sql`and m.status=${status}` : sql``}
  and strpos(lower(concat_ws(' ',u.code,u.name)),lower(${query || ''}))>0`
   const [{ total }] = await q<{ total: number }>(sql`select count(*)::int as total ${from}`)

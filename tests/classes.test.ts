@@ -163,3 +163,21 @@ test('B7 · giữ giới hạn 60 lời mời mỗi phút sau khi xem trước E
   }
   expect((await call(0, path + '/members?status=INVITED')).total).toBe(60)
 })
+
+test('B2 · sĩ số khớp với chi tiết lớp khi khóa rồi mở lại tài khoản', async () => {
+  const path = await create(0, { code: 'COUNT01' })
+  await call(2, path + '/join', {})
+  await call(0, path + '/members/' + accounts[2].id + '/approve', {})
+  try {
+    for (const status of ['LOCKED', 'ACTIVE']) {
+      await db.q(sql`update users set status=${status} where id=${accounts[2].id}`)
+      const count = status === 'ACTIVE' ? 1 : 0
+      const summary = (await call(0, 'classes')).find((c: { code: string }) => c.code === 'COUNT01')
+      expect((await call(0, path)).classroom.memberCount).toBe(count)
+      expect(summary.memberCount).toBe(count)
+      expect((await call(0, path + '/members?status=ACTIVE')).total).toBe(count)
+    }
+  } finally {
+    await db.q(sql`update users set status='ACTIVE' where id=${accounts[2].id}`)
+  }
+})

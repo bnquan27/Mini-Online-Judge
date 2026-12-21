@@ -55,7 +55,8 @@ export async function archiveClass(q: Query, user: User, id: number) {
   return row
 }
 export const summary = sql`c.id,c.code,c.name,c.description,c.semester,c.visibility,c.status,u.name as "instructorName",
- (select count(*)::int from class_members cm where cm.class_id=c.id and cm.status='ACTIVE') as "memberCount",
+ (select count(*)::int from class_members cm join users s on s.id=cm.student_id
+  where cm.class_id=c.id and cm.status='ACTIVE' and s.status='ACTIVE') as "memberCount",
  m.status as "membershipStatus"`
 
 export async function listClasses(q: Query, user: User) {
