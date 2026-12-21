@@ -1760,9 +1760,6 @@ aside[role='dialog'] {
 .problemGrid td:nth-child(2) a {
   display: block;
 }
-.expandTitle {
-  display: none;
-}
 @media (min-width: 768px) {
   .problemGrid td,
   .problemGrid th {
@@ -1789,8 +1786,7 @@ aside[role='dialog'] {
     white-space: normal;
     max-width: 110px;
   }
-  .expandTitle {
-    display: inline-flex;
+  .problemGrid .expandTitle {
     color: var(--accent);
     padding: 0;
   }

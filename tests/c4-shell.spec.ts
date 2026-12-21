@@ -428,3 +428,23 @@ for (const role of ['instructor', 'student'])
         await expect(rows).toHaveText('#901')
       }
     })
+
+for (const role of ['instructor', 'student'])
+  test('N08 chỉ mở rộng khi bị cắt ' + role, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await account(page, role, { problems: [problem] })
+    await page.goto(role === 'student' ? '/problems' : '/teacher/problems')
+    const title = page.locator('.problemGrid td:nth-child(2) a').first()
+    const expand = page.getByRole('button', { name: 'Xem đủ tên đề #7' })
+    await expand.press('Enter')
+    await expect(page.getByRole('button', { name: 'Thu gọn #7' })).toBeVisible()
+    for (const width of [900, 768, 1366]) {
+      await page.setViewportSize({ width, height: 768 })
+      await expect(title).toBeVisible()
+      await expect(page.locator('.expandTitle')).toHaveCount(0, { timeout: 2000 })
+      expect(await title.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true)
+    }
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(expand).toBeVisible()
+    expect(await title.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
+  })

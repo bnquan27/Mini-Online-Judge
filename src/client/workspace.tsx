@@ -463,7 +463,7 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
             <small role="status" aria-label="Đã lưu">
               <button
                 className="draftSaved"
-                aria-label="Nơi lưu bản nháp"
+                aria-label="Đã lưu, xem nơi lưu bản nháp"
                 aria-haspopup="dialog"
                 title="Bản nháp chỉ lưu trên trình duyệt này"
                 onClick={() => showDraftInfo(true)}

@@ -166,7 +166,7 @@ for (const verdict of ['WA', 'CE'])
   })
 
 for (const width of [320, 360, 390, 1366])
-  test('N17 N21 N23 trạng thái lưu nháp ' + width, async ({ page }) => {
+  test('N17 N21 N23 N24 trạng thái lưu nháp ' + width, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 })
     await page.goto('/problems/1')
     if (width < 768) await page.getByRole('button', { name: 'Mã nguồn' }).click()
@@ -178,7 +178,7 @@ for (const width of [320, 360, 390, 1366])
     }
     await expect(status.locator('svg')).toBeInViewport({ ratio: 1 })
     await expect(page.getByTitle('Toàn màn hình')).toBeInViewport({ ratio: 1 })
-    const info = status.getByRole('button', { name: 'Nơi lưu bản nháp' })
+    const info = status.getByRole('button', { name: 'Đã lưu, xem nơi lưu bản nháp' })
     await expect(info).toBeVisible({ timeout: 2000 })
     if (width === 1366) await info.press('Enter')
     else await info.click()

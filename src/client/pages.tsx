@@ -18,15 +18,22 @@ function ProblemTitle({ id, title, to }: { id: number; title: string; to: string
   const link = useRef<HTMLAnchorElement>(null)
   useLayoutEffect(() => {
     const el = link.current!
+    const mobile = window.matchMedia('(max-width: 767px)')
     function measure() {
-      const needsToggle = el.scrollHeight > 2 * parseFloat(getComputedStyle(el).lineHeight) + 1
+      const needsToggle = mobile.matches && (el.classList.contains('shortTitle')
+        ? el.scrollHeight > el.clientHeight
+        : el.scrollHeight > 2 * parseFloat(getComputedStyle(el).lineHeight) + 1)
       setClipped(needsToggle)
       if (!needsToggle) toggle(false)
     }
     const observer = new ResizeObserver(measure)
     observer.observe(el)
+    mobile.addEventListener('change', measure)
     measure()
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+      mobile.removeEventListener('change', measure)
+    }
   }, [title])
   return (
     <>
