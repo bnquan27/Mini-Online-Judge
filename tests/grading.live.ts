@@ -157,6 +157,23 @@ test('SUBMISSION-01 · Xác nhận lượt cuối, chống gửi trùng và hai 
   await expect(page.getByText('Accepted', { exact: true })).toBeVisible({ timeout: 20000 })
   await expect(page.getByRole('button', { name: 'Nộp bài' })).toBeDisabled()
 })
+test('SUBMISSION-03 · So sánh với điểm cao nhất trước từng lần nộp', async ({ page }) => {
+  const { submit, student } = await fixture(page, { last: true })
+  const first = await submit(partial)
+  await result(student, first.id)
+  const second = await submit(correct)
+  await result(student, second.id)
+  const third = await submit(correct)
+  await result(student, third.id)
+  await page.goto('/submissions/' + first.id)
+  await expect(page.getByText(/1 \/ 2 test đạt/)).toBeVisible()
+  await expect(page.getByText(/điểm tốt nhất trước đó/)).toHaveCount(0)
+  await page.goto('/submissions/' + second.id)
+  await expect(page.getByText('+2 điểm so với điểm tốt nhất trước đó')).toBeVisible()
+  await page.goto('/submissions/' + third.id)
+  await expect(page.getByText('Bằng điểm tốt nhất trước đó')).toBeVisible()
+})
+
 test('SUBMISSION-02 · Chấm một phần, bảo vệ test ẩn và khôi phục mã', async ({ page }) => {
   const { submit, student, workspace } = await fixture(page)
   const { id } = await submit(partial)
@@ -184,6 +201,8 @@ for (const last of [true, false])
       expect((await result(student, best.id)).score).toBe(4)
       const recent = await submit(partial, { confirmLate: true })
       expect((await result(student, recent.id)).score).toBeCloseTo(2.4)
+      await page.goto('/submissions/' + recent.id)
+      await expect(page.getByText('-1,6 điểm so với điểm tốt nhất trước đó')).toBeVisible()
       await page.goto('/grades/' + aid)
       await page.getByRole('link', { name: last ? '2,4' : '4', exact: true }).click()
       await expect(page).toHaveURL(origin + '/submissions/' + (last ? recent.id : best.id))
@@ -215,6 +234,8 @@ test('DASH-01 và RANK-01 · Biên nhận trước hạn, xếp hạng ẩn danh
     rank: true,
     anonymous: true,
   })
+  const first = await submit(partial)
+  expect((await result(teacher, first.id)).score).toBe(3)
   const { id } = await submit(correct)
   expect((await result(teacher, id)).score).toBe(5)
   const data = async () => (await student.get('/api/data')).json()
@@ -224,10 +245,12 @@ test('DASH-01 và RANK-01 · Biên nhận trước hạn, xếp hạng ẩn danh
   for (const key of ['score', 'verdict', 'progress', 'results'])
     expect(hidden.jobs[0]).not.toHaveProperty(key)
   await page.goto('/dashboard')
-  await expect(page.getByText('Đã nhận', { exact: true })).toBeVisible()
+  await expect(page.getByText('Đã nhận', { exact: true })).toHaveCount(2)
   await page.goto('/submissions/' + id)
   await expect(page.getByText(/Đã nhận bài/)).toBeVisible()
+  await expect(page.getByText(/điểm tốt nhất trước đó/)).toHaveCount(0)
   await expect(page.getByText('Accepted', { exact: true })).toBeVisible({ timeout: 35000 })
+  await expect(page.getByText('+2 điểm so với điểm tốt nhất trước đó')).toBeVisible()
   const ranks = (await data()).ranks[aid]
   expect(JSON.stringify(ranks)).not.toContain(code)
   expect(ranks.find((r: { self: boolean }) => r.self)).toMatchObject({
@@ -251,6 +274,26 @@ test('RANK-01 · Luyện tập AC hai lần chỉ tính một đề và không c
   expect(ranks[0].find((r: { self: boolean }) => r.self).values[0]).toBe(1)
   await page.goto('/grades/' + aid)
   await expect(page.getByText('Chưa nộp', { exact: true })).toBeVisible()
+})
+
+test('TEST-01 · Chấm chính xác stdin và stdout rỗng đã xác nhận', async () => {
+  const { id } = await post(teacher, 'problems', {
+    ...initialProblem,
+    title: 'Sao chép nguyên văn',
+    slug: 'empty-' + randomUUID(),
+    status: 'PRIVATE',
+    statement: 'Chép nguyên văn stdin sang stdout.',
+    exact: true,
+    tests: [
+      { input: '', expected: '', emptyInput: true, emptyOutput: true, sample: true, weight: 1 },
+      { input: 'abc', expected: 'abc', sample: false, weight: 1 },
+    ],
+  })
+  const submit = (source: string) =>
+    post(teacher, 'problems/' + id + '/submissions', { source, language: 'py', request: randomUUID() })
+  const copy = 'import sys; sys.stdout.write(sys.stdin.read())'
+  expect((await result(teacher, (await submit(copy)).id)).verdict).toBe('AC')
+  expect((await result(teacher, (await submit(copy + ' or print()')).id)).verdict).toBe('WA')
 })
 
 test('PROBLEM-03 · Giảng viên thử lời giải trên bộ test đã lưu', async ({ page, browser }) => {

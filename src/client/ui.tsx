@@ -48,7 +48,11 @@ export async function api<T = unknown>(path: string, body?: unknown): Promise<T>
   }
   if (r.status === 401 && path !== 'me') window.dispatchEvent(new Event('expired'))
   const result = await r.json()
-  if (!r.ok) throw Object.assign(Error(result.message || 'Không thể tải dữ liệu.'), { status: r.status })
+  if (!r.ok)
+    throw Object.assign(Error(result.message || 'Không thể tải dữ liệu.'), {
+      status: r.status,
+      field: result.field,
+    })
   return result
 }
 export const date = (t: number) =>
@@ -59,20 +63,26 @@ export const date = (t: number) =>
   })
 export function useAction() {
   const [busy, set] = useState(false),
-    [error, err] = useState('')
+    [error, err] = useState<{ message: string; field?: string }>()
   async function run(fn: () => Promise<void>) {
     if (busy) return
     set(true)
-    err('')
+    err(undefined)
     try {
       await fn()
     } catch (e) {
-      err((e as Error).message)
+      err(e as Error)
     } finally {
       set(false)
     }
   }
-  return { busy, run, clearError: () => err(''), error: error && <p role="alert">{error}</p> }
+  return {
+    busy,
+    run,
+    clearError: () => err(undefined),
+    field: error?.field,
+    error: error && <p role="alert">{error.message}</p>,
+  }
 }
 export function Brand() {
   return (

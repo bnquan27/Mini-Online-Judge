@@ -41,7 +41,26 @@ export async function api(db: DB, origin = process.env.ORIGIN || 'http://localho
     res.header('Cache-Control', 'no-store')
     if (req.method === 'POST') check(req.headers.origin === origin, 'Nguồn yêu cầu không hợp lệ.')
   })
-  app.setErrorHandler((err: Error & { statusCode?: number; cause?: { code?: string } }, req, res) => {
+  type ApiError = Error & { statusCode?: number; cause?: { code?: string; constraint?: string } }
+  app.setErrorHandler((err: ApiError, req, res) => {
+    if (req.routeOptions.url === '/api/auth/register') {
+      if (err instanceof z.ZodError) {
+        const messages = {
+          code: 'Mã số sinh viên gồm 1–30 chữ cái, chữ số, dấu gạch ngang hoặc gạch dưới.',
+          name: 'Họ và tên cần từ 2 đến 100 ký tự.',
+          email: 'Email không hợp lệ.',
+          password: 'Mật khẩu cần từ 8 đến 128 ký tự.',
+        }
+        const field = err.issues[0].path[0] as keyof typeof messages
+        if (messages[field]) return res.code(400).send({ field, message: messages[field] })
+      }
+      if (err.cause?.code === '23505') {
+        if (err.cause.constraint === 'users_code_key')
+          return res.code(409).send({ field: 'code', message: 'Mã số sinh viên đã được sử dụng.' })
+        if (err.cause.constraint === 'users_email_key')
+          return res.code(409).send({ field: 'email', message: 'Email đã được sử dụng.' })
+      }
+    }
     if (err instanceof z.ZodError)
       return res.code(400).send({ message: 'Kiểm tra lại trường ' + err.issues[0].path.join('.') })
     if (err.cause?.code === '23505')

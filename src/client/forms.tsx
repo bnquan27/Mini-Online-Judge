@@ -432,10 +432,7 @@ export function ProblemForm() {
         </section>
         <section className="panel stack" id="s2">
           <h2>Test case · Tổng trọng số {sum}</h2>
-          <p>
-            Chương trình đọc Input từ stdin và in kết quả ra stdout. Có thể để trống nếu dữ liệu là chuỗi
-            rỗng.
-          </p>
+          <p>Chương trình đọc Input từ stdin và ghi Output ra stdout. Nếu dữ liệu là chuỗi rỗng, hãy xác nhận bên dưới ô tương ứng.</p>
           {p.tests.map((t, i) => {
             const edit = (patch: Partial<typeof t>) =>
               update({
@@ -452,14 +449,31 @@ export function ProblemForm() {
               >
                 <GripVertical />
                 {i + 1}
-                <label className="grow">
-                  Input
-                  <textarea value={t.input} onChange={(e) => edit({ input: e.target.value })} />
-                </label>
-                <label className="grow">
-                  Output
-                  <textarea value={t.expected} onChange={(e) => edit({ expected: e.target.value })} />
-                </label>
+                {(['input', 'expected'] as const).map((field) => {
+                  const label = field === 'input' ? 'Input' : 'Output'
+                  const empty = field === 'input' ? 'emptyInput' : 'emptyOutput'
+                  return (
+                    <div key={field} className="grow">
+                      <label>
+                        {label}
+                        <textarea
+                          value={t[field]}
+                          onChange={(e) => edit({ [field]: e.target.value, [empty]: undefined })}
+                        />
+                      </label>
+                      {!t[field] && (
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={!!t[empty]}
+                            onChange={(e) => edit({ [empty]: e.target.checked || undefined })}
+                          />
+                          {label} rỗng
+                        </label>
+                      )}
+                    </div>
+                  )
+                })}
                 <select
                   aria-label="Loại test"
                   value={Number(t.sample)}

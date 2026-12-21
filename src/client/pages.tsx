@@ -274,7 +274,7 @@ export function HistoryPage() {
   )
 }
 export function Assignments() {
-  const { assignments, base, admin, problems, jobs } = useApp(),
+  const { assignments, base, admin } = useApp(),
     { id } = useParams()
   const a = assignments.find((a) => a.id === Number(id))
   if (id && !a) return <Missing />
@@ -304,13 +304,28 @@ export function Assignments() {
         />
       </>
     )
+  return <AssignmentDetail a={a} />
+}
+export function AssignmentDetail({ a, onBack }: { a: Assignment; onBack?: () => void }) {
+  const { base, admin, problems, jobs } = useApp()
+  const { id } = a
   const closed = ['Đã đóng', 'Lưu trữ'].includes(phase(a))
   return (
     <>
-      <Heading title={a.title} hint={date(a.open) + ' – ' + date(a.due) + ' (UTC+7)'}>
-        <Badge value={phase(a)} />
-        {admin && <Link to={base + '/assignments/' + id + '/edit'}>Chỉnh sửa</Link>}
-        {a.status !== 'DRAFT' && (admin || published(a)) && (
+      {onBack && (
+        <div className="row between mb-4">
+          <b>Xem trước khi sinh viên mở bài</b>
+          <button onClick={onBack}>Tiếp tục chỉnh sửa</button>
+        </div>
+      )}
+      <Heading
+        title={a.title || 'Bài thực hành chưa đặt tên'}
+        hint={(a.open ? date(a.open) : 'Chưa đặt giờ mở') + ' – ' +
+          (a.due ? date(a.due) : 'Chưa đặt hạn nộp') + ' (UTC+7)'}
+      >
+        <Badge value={onBack ? 'Đang mở' : phase(a)} />
+        {admin && !onBack && <Link to={base + '/assignments/' + id + '/edit'}>Chỉnh sửa</Link>}
+        {!onBack && a.status !== 'DRAFT' && (admin || published(a)) && (
           <Link className="primary" to={base + '/grades/' + id}>
             Bảng điểm
           </Link>
@@ -324,15 +339,17 @@ export function Assignments() {
       <Grid
         items={a.items}
         columns={['Đề bài', 'Ngôn ngữ', 'Điểm tối đa', 'Lượt đã nộp', '']}
-        empty="Đề sẽ hiển thị khi bài mở."
+        empty={onBack ? 'Chưa chọn đề cho bài thực hành.' : 'Đề sẽ hiển thị khi bài mở.'}
         render={(i) => {
           const p = problems.find((p) => p.id === i.pid)
           return [
             p?.title || 'Đề #' + i.pid,
             i.language ? lang(i.language) : p?.languages.map(lang).join(' / ') || '—',
             scoreText(i.max),
-            jobs.filter((j) => j.aid === a.id && j.pid === i.pid && j.verdict !== 'SYSTEM_ERROR').length,
-            p && p.status !== 'ARCHIVED' && (!closed || a.review) && a.status !== 'ARCHIVED' ? (
+            onBack ? 0 : jobs.filter((j) => j.aid === a.id && j.pid === i.pid && j.verdict !== 'SYSTEM_ERROR').length,
+            onBack ? (
+              <button disabled><BookOpen />Làm bài</button>
+            ) : p && p.status !== 'ARCHIVED' && (!closed || a.review) && a.status !== 'ARCHIVED' ? (
               <Link to={admin ? '/problems/' + p.id : '/assignments/' + id + '/problems/' + p.id}>
                 <BookOpen />
                 {closed || admin ? 'Xem đề' : 'Làm bài'}

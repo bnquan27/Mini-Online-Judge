@@ -113,6 +113,24 @@ const test = base.extend<
   },
 })
 
+test('AUTH-01 points to duplicate registration fields and keeps other values', async ({ page }) => {
+  const account = student()
+  await register(page, { ...account, code: '00123' })
+  const submit = page.getByRole('button', { name: 'Đăng ký', exact: true })
+  const code = page.getByLabel('Mã số sinh viên')
+  const email = page.getByLabel('Email')
+  await submit.click()
+  await expect(code).toHaveAccessibleDescription('Mã số sinh viên đã được sử dụng.')
+  await expect(email).toHaveValue(account.email)
+  await code.fill(account.code)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await email.fill('student@demo.vn')
+  await submit.click()
+  await expect(email).toHaveAccessibleDescription('Email đã được sử dụng.')
+  await expect(code).toHaveValue(account.code)
+  await expect(page.getByLabel('Họ và tên')).toHaveValue(account.name)
+})
+
 test('AUTH-01 validates registration and keeps a pending account on its status page', async ({
   page,
 }) => {

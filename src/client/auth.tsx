@@ -20,13 +20,22 @@ export function Auth({
     status = u && !change
   const [show, toggle] = useState(false)
   const [spaceWarning, warn] = useState(false)
-  const { busy, run, error, clearError } = useAction()
+  const { busy, run, error, field, clearError } = useAction()
+  function invalid(name: string) {
+    if (name === field) return { 'aria-invalid': true, 'aria-describedby': 'registration-error' }
+  }
+  function feedback(name: string) {
+    return name === field && <div id="registration-error">{error}</div>
+  }
   return (
     <main className="auth">
       <div className="authBox">
         <Brand />
         <form
           className="stack panel"
+          onInput={(e) => {
+            if (field === (e.target as HTMLInputElement).name) clearError()
+          }}
           onSubmit={(e) => {
             e.preventDefault()
             const b = Object.fromEntries(new FormData(e.currentTarget))
@@ -78,15 +87,18 @@ export function Auth({
                 <input
                   required
                   name="code"
+                  {...invalid('code')}
                   defaultValue={u?.code}
                   readOnly={!!u}
                   pattern={'[a-zA-Z0-9_\\-]{1,30}'}
                 />
               </label>
+              {feedback('code')}
               <label>
                 Họ và tên
-                <input required minLength={2} defaultValue={u?.name} name="name" />
+                <input required minLength={2} defaultValue={u?.name} name="name" {...invalid('name')} />
               </label>
+              {feedback('name')}
             </>
           )}
           {(!u || rejected) && (
@@ -98,6 +110,7 @@ export function Auth({
                   required
                   type="email"
                   name="email"
+                  {...invalid('email')}
                   autoComplete="email"
                   defaultValue={u?.email}
                   placeholder="ban@example.com"
@@ -105,6 +118,7 @@ export function Auth({
               </div>
             </label>
           )}
+          {feedback('email')}
           {(!u || change) &&
             [...(change ? ['old'] : []), 'password', ...(register || change ? ['repeat'] : [])].map(
               (k) => (
@@ -125,6 +139,7 @@ export function Auth({
                       type={show ? 'text' : 'password'}
                       placeholder="Tối thiểu 8 ký tự"
                       name={k}
+                      {...invalid(k)}
                       autoComplete={k === 'old' || (!register && !change) ? 'current-password' : 'new-password'}
                       onInput={(e) => {
                         const f = e.currentTarget.form!
@@ -147,9 +162,10 @@ export function Auth({
                 </label>
               ),
             )}
+          {feedback('password')}
           {error && spaceWarning ? (
             <p role="alert">Mật khẩu có khoảng trắng ở đầu hoặc cuối. Hãy kiểm tra lại trước khi đăng nhập.</p>
-          ) : error}
+          ) : !field && error}
           {(!status || rejected) && (
             <Button disabled={busy}>
               {busy
