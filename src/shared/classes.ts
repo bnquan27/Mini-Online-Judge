@@ -75,6 +75,7 @@ export type ClassData = {
   problems: Problem[]
   users: User[]
   jobs: Partial<Job>[]
+  attemptsUsed: Record<number, Record<number, number>>
   ranks: Record<string, unknown>
 }
 export type ClassGradeRow = {

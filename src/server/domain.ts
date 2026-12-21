@@ -13,7 +13,7 @@ import {
   type Job,
 } from '../shared/model'
 import { check, requireInstructor, requireOpenClass, requireClassAccess } from './access'
-import type { ClassGradeRow } from '../shared/classes'
+import type { ClassData, ClassGradeRow } from '../shared/classes'
 export { check } from './access'
 function standardProblem({ solution, ...p }: Problem & { solution?: Signature }): Problem {
   if (!solution) return p
@@ -294,19 +294,22 @@ export async function data(q: Query, u: User, classId?: number) {
   const all = await q<Job>(
     sql`select s.id,uid,pid,aid,kind,language,created,late,penalty,maximum,s.status,verdict,score,progress,u.name,p.data->>'title' title from submissions s join users u on u.id=uid join problems p on p.id=pid where kind='SUBMIT' order by s.id desc`,
   )
-  const jobs = all
-    .filter((j) =>
-      j.aid
-        ? (admin || j.uid === u.id) && assignments.some((a) => a.id === j.aid)
-        : !classId && j.uid === u.id,
-    )
-    .map((j) =>
-      visible(
-        j,
-        assignments.find((a) => a.id === j.aid),
-        admin,
-      ),
-    )
+  const byId = new Map(assignments.map((a) => [a.id, a]))
+  const attemptsUsed: ClassData['attemptsUsed'] = {}
+  const jobs = []
+  for (const j of all) {
+    if (j.aid === null) {
+      if (!classId && j.uid === u.id) jobs.push(visible(j, undefined, admin))
+      continue
+    }
+    const assignment = byId.get(j.aid)
+    if (!assignment || (!admin && j.uid !== u.id)) continue
+    if (j.verdict !== 'SYSTEM_ERROR') {
+      const counts = (attemptsUsed[j.aid] ??= {})
+      counts[j.pid] = (counts[j.pid] ?? 0) + 1
+    }
+    jobs.push(visible(j, assignment, admin))
+  }
   const practice = all.filter(
     (j) =>
       !j.aid &&
@@ -368,6 +371,7 @@ export async function data(q: Query, u: User, classId?: number) {
   return {
     offline: !process.env.DATABASE_URL,
     ...counts,
+    attemptsUsed,
     jobs,
     ranks,
     classes,
