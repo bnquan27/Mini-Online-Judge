@@ -54,6 +54,8 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: postgres://postgres:judge@postgres/judge
+      JUDGE_PROJECT: ${COMPOSE_PROJECT_NAME:?Compose project required}
+      JUDGE_NAMESPACE: ${JUDGE_NAMESPACE:-${COMPOSE_PROJECT_NAME}}
       CPP_IMAGE: ${CPP_IMAGE:?Run npm run prepare-images}
       TOOLS_IMAGE: ${TOOLS_IMAGE:?Run npm run prepare-images}
       PY_IMAGE: ${PY_IMAGE:?Run npm run prepare-images}
