@@ -10,6 +10,23 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/teacher/problems/new')
 })
 
+test('F22 giữ mục đã chọn bằng bàn phím khi đổi kích thước và zoom', async ({ page }) => {
+  await page.setViewportSize({ width: 580, height: 1025 })
+  const nav = page.getByRole('navigation', { name: 'Các phần của đề' })
+  const cases = nav.getByText('Test case')
+  await nav.getByText('Thông tin').click()
+  await cases.press('Enter')
+  await expect(page).toHaveURL(/#s2$/)
+  for (const [width, height] of [[527, 932], [420, 760], [580, 1025]]) {
+    await page.setViewportSize({ width, height })
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+    await expect(cases).toHaveAttribute('aria-current', 'location', { timeout: 1200 })
+    await expect(page.locator('#s2')).toBeInViewport()
+  }
+  await page.mouse.wheel(0, -650)
+  await expect(cases).not.toHaveAttribute('aria-current', 'location')
+})
+
 test('F16 giữ mục Test case khi hai mục cuối cùng chạm đáy trang', async ({ page }) => {
   const nav = page.getByRole('navigation', { name: 'Các phần của đề' })
   const cases = nav.getByText('Test case')
