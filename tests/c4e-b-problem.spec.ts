@@ -148,3 +148,28 @@ test('F10 không thêm quá 100 test kể cả test sẵn có', async ({ page })
   await expect(page.getByRole('textbox', { name: 'Input', exact: true })).toHaveCount(1)
   await expect(picker).toHaveValue('')
 })
+
+test('F15 chấm công khai đủ tương phản ở cả hai giao diện', async ({ page }) => {
+  await page.goto('/teacher/problems/new')
+  const visibility = page.getByRole('switch', { name: 'Công khai' })
+  for (const theme of ['sáng', 'tối']) {
+    if (theme === 'tối') await page.getByLabel('Đổi giao diện').click()
+    for (const state of ['riêng tư', 'công khai']) {
+      const ratio = await visibility.evaluate((button) => {
+        const style = getComputedStyle(button, '::before')
+        const luminance = (color: string) => {
+          const [r, g, b] = color.match(/\d+/g)!.slice(0, 3).map((n) => {
+            const value = Number(n) / 255
+            return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+          })
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b
+        }
+        const dot = luminance(style.backgroundImage.match(/rgb\([^)]+\)/)![0])
+        const track = luminance(style.backgroundColor)
+        return (Math.max(dot, track) + 0.05) / (Math.min(dot, track) + 0.05)
+      })
+      expect.soft(ratio, theme + ' ' + state).toBeGreaterThanOrEqual(3)
+      await visibility.click()
+    }
+  }
+})
