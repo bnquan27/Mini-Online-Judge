@@ -93,6 +93,44 @@ async function result(client: APIRequestContext, id: number) {
     .toBe('DONE')
   return get()
 }
+test('F21 · giao riêng không mở luyện tập, duyệt lớp cấp quyền và rời lớp thu hồi quyền', async ({ page }) => {
+  const { student, user, pid, path, a, submit } = await fixture(page)
+  const read = async () => {
+    const response = await student.get('/api/data')
+    await expect(response).toBeOK()
+    return response.json().then(({ problems }) => problems.find((p: { id: number }) => p.id === pid))
+  }
+  const practice = () => student.post('/api/' + path, {
+    headers: { origin }, data: { language: 'py', source: correct, request: randomUUID() },
+  })
+  expect(await read()).toMatchObject({ practiceAllowed: false, status: 'PRIVATE' })
+  expect((await practice()).status()).toBe(403)
+  expect((await result(student, (await submit(correct)).id)).verdict).toBe('AC')
+  const bank = await (await teacher.get('/api/data')).json()
+  const problem = bank.problems.find((p: { id: number }) => p.id === pid)
+  const makeClass = () => post(teacher, 'classes', { name: 'F21 ' + randomUUID().slice(0,8), visibility: 'DISCOVERABLE' })
+  const room = await makeClass()
+  const hidden = await makeClass()
+  await post(teacher, 'problems', { ...problem, status: 'PUBLIC', classIds: [room.id, hidden.id] })
+  const root = `classes/${room.id}`
+  await post(student, root + '/join', {})
+  expect((await (await teacher.get('/api/' + root)).json()).classroom).toMatchObject({ requestedCount: 1, memberCount: 0 })
+  expect(await read()).toMatchObject({ classIds: [], practiceAllowed: false })
+  expect((await practice()).status()).toBe(403)
+  await post(teacher, root + `/members/${user.id}/approve`, {})
+  expect(await read()).toMatchObject({ classIds: [room.id], practiceAllowed: true })
+  const job = await practice()
+  expect(job.status()).toBe(202)
+  const { id } = await job.json()
+  expect((await result(student, id)).verdict).toBe('AC')
+  await post(student, root + '/leave', {})
+  expect((await practice()).status()).toBe(403)
+  expect((await student.get('/api/submissions/' + id)).status()).toBe(403)
+  expect(await read()).toMatchObject({ classIds: [], practiceAllowed: false })
+  await post(student, `classes/${a.classId}/leave`, {})
+  expect(await read()).toBeUndefined()
+})
+
 async function writeCode(page: Page, code: string) {
   const language = page.getByRole('combobox', { name: 'Ngôn ngữ', exact: true })
   await language.selectOption('py')
