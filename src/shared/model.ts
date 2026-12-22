@@ -19,6 +19,7 @@ export const problem = z.object({
   slug: z.string().regex(/^[a-z0-9-]{1,80}$/),
   title: z.string().trim().min(1).max(180),
   status: z.enum(['DRAFT', 'PUBLIC', 'PRIVATE', 'ARCHIVED']),
+  publishPublic: z.boolean().optional(),
   difficulty: z.enum(['Dễ', 'Trung bình', 'Khó']),
   tags: text,
   statement: text,

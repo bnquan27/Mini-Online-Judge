@@ -90,6 +90,7 @@ export async function saveProblem(q: Query, user: User, p: Problem) {
     if (t.expected !== '') delete t.emptyOutput
   }
   if (p.status !== 'DRAFT') {
+    delete p.publishPublic
     check(
       p.statement.trim() &&
         p.tests.some((t) => t.sample) &&

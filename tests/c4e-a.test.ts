@@ -62,6 +62,22 @@ test.each([
   expect((await remove(path)).json()).toEqual({ ok: true })
   expect((await remove(path)).statusCode).toBe(404)
 })
+test('draft publication intent survives reopening without granting student access', async () => {
+  const p = { ...initialProblem, title: 'Dự kiến công khai', slug: 'draft-public-intent', publishPublic: true }
+  const saved = await save('problems', p)
+  expect(saved.statusCode, saved.body).toBe(200)
+  const { id } = saved.json()
+  async function reopen(cookie: string) {
+    const result = await app.inject({ method: 'GET', url: '/api/data', headers: { cookie } })
+    expect(result.statusCode).toBe(200)
+    return result.json<{ problems: { id: number }[] }>().problems.find((item) => item.id === id)
+  }
+  expect(await reopen(student)).toBeUndefined()
+  expect(await reopen(teacher)).toMatchObject({ status: 'DRAFT', publishPublic: true })
+  expect((await save('problems', { ...p, id, publishPublic: false })).statusCode).toBe(200)
+  expect(await reopen(teacher)).not.toHaveProperty('publishPublic', true)
+  expect(await reopen(student)).toBeUndefined()
+})
 test('published resources cannot be deleted as drafts', async () => {
   const now = Date.now()
   const r = await save('assignments', { ...draft, status: 'ASSIGNED', open: now - 1000, due: now + 60000 })
