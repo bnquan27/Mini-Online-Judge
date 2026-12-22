@@ -9,7 +9,17 @@ import { hash, verify } from 'argon2'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { problem, assignment, type User, type Job } from '../shared/model'
-import { catalog, check, columns, data, saveAssignment, saveProblem, teacher, visible } from './domain'
+import {
+  catalog,
+  check,
+  columns,
+  data,
+  deleteDraft,
+  saveAssignment,
+  saveProblem,
+  teacher,
+  visible,
+} from './domain'
 import type { DB } from './db'
 import { registration, profileUpdate, password, email as emailSchema } from '../shared/accounts'
 import { requireClassAccess, requireOpenClass } from './access'
@@ -34,7 +44,8 @@ export async function api(db: DB, origin = process.env.ORIGIN || 'http://localho
   const { q } = db
   app.addHook('onRequest', async (req, res) => {
     res.header('Cache-Control', 'no-store')
-    if (req.method === 'POST') check(req.headers.origin === origin, 'Nguồn yêu cầu không hợp lệ.')
+    if (req.method === 'POST' || req.method === 'DELETE')
+      check(req.headers.origin === origin, 'Nguồn yêu cầu không hợp lệ.')
   })
   type ApiError = Error & { statusCode?: number; cause?: { code?: string; constraint?: string } }
   app.setErrorHandler((err: ApiError, req, res) => {
@@ -189,6 +200,13 @@ export async function api(db: DB, origin = process.env.ORIGIN || 'http://localho
   }
   registerClassRoutes(app, db, current)
   app.get('/api/data', async (req) => data(q, await current(req)))
+  for (const resource of ['problems', 'assignments'] as const) {
+    app.delete<{ Params: { id: string } }>(`/api/${resource}/:id`, async (req) => {
+      const user = await current(req, 'teacher')
+      check(/^[1-9]\d{0,8}$/.test(req.params.id), 'Mã không hợp lệ.', 400)
+      return db.transaction((run) => deleteDraft(run, user, resource, Number(req.params.id)))
+    })
+  }
   app.post('/api/problems', async (req) => {
     const user = await current(req, 'teacher')
     return db.transaction((run) => saveProblem(run, user, problem.parse(req.body)))

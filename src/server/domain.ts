@@ -136,6 +136,36 @@ export async function saveProblem(q: Query, user: User, p: Problem) {
     )
   )[0]
 }
+export async function deleteDraft(q: Query, user: User, resource: 'problems' | 'assignments', id: number) {
+  requireInstructor(user)
+  const missing = 'Không tìm thấy bản nháp.'
+  const published = 'Chỉ được xóa bản nháp.'
+  const linked = 'Bản nháp đang được sử dụng.'
+  if (resource === 'problems') {
+    const [p] = await q<{ owner_id: number; status: string }>(
+      sql`select owner_id, data->>'status' as status from problems where id=${id} for update`,
+    )
+    check(p, missing, 404)
+    check(p.owner_id === user.id)
+    check(p.status === 'DRAFT', published, 409)
+    const refs =
+      await q(sql`select 1 from assignments where data->'items' @> ${JSON.stringify([{ pid: id }])}::jsonb
+      union all select 1 from submissions where pid=${id} limit 1`)
+    check(!refs.length, linked, 409)
+    await q(sql`delete from problems where id=${id}`)
+  } else {
+    const [a] = await q<{ class_id: number; status: string }>(
+      sql`select class_id, data->>'status' as status from assignments where id=${id} for update`,
+    )
+    check(a, missing, 404)
+    const room = await requireOpenClass(q, user, a.class_id)
+    check(room.ownerId === user.id)
+    check(a.status === 'DRAFT', published, 409)
+    check(!(await q(sql`select 1 from submissions where aid=${id} limit 1`)).length, linked, 409)
+    await q(sql`delete from assignments where id=${id}`)
+  }
+  return { ok: true }
+}
 export async function saveAssignment(q: Query, user: User, a: Assignment) {
   requireInstructor(user)
   await requireOpenClass(q, user, a.classId)
@@ -161,7 +191,15 @@ export async function saveAssignment(q: Query, user: User, a: Assignment) {
         'Chỉ được gia hạn trước khi công bố điểm trì hoãn.',
         400,
       )
-  } else check(a.status !== 'ARCHIVED')
+  } else {
+    check(a.status !== 'ARCHIVED')
+    check(!a.due || a.due > Date.now(), 'Hạn nộp phải ở tương lai.', 400)
+    check(
+      (!a.due || a.due > a.open) && (!a.end || (a.due && a.end > a.due)),
+      'Kiểm tra thứ tự giờ mở, hạn nộp và hạn muộn.',
+      400,
+    )
+  }
   if (a.status !== 'DRAFT')
     check(
       a.items.length && a.open && a.due > a.open && (!a.end || a.end > a.due),

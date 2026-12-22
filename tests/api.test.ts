@@ -193,7 +193,7 @@ test('weighted scores, privacy, late penalty, concurrency and embargo', async ()
       title: 'Lab',
       status: 'ASSIGNED',
       open: now - 20000,
-      due: now - 10000,
+      due: now + 30000,
       end: now + 60000,
       limit: 1,
       delay: true,
@@ -203,6 +203,9 @@ test('weighted scores, privacy, late penalty, concurrency and embargo', async ()
     }
   const { id: aid } = (await call('assignments', teacher, { ...a, classId: 1 })).json()
   expect(aid).toBeTruthy()
+  await db.q(
+    sql`update assignments set data=jsonb_set(data,'{due}',to_jsonb(${now - 10000}::bigint)) where id=${aid}`,
+  )
   const submit = () => call(path, student, { ...body(), aid, confirmLate: true, confirmLast: true })
   const results = await Promise.all([submit(), submit()])
   expect(results.map((r) => r.statusCode).sort()).toEqual([202, 409])
