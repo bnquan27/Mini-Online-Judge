@@ -114,7 +114,9 @@ for (const width of [390, 1366])
     await page.goto('/teacher/problems/new')
     const title = page.getByLabel('Tên đề', { exact: true })
     await title.fill('Bản nháp')
-    const parent = page.getByRole('navigation', { name: 'Đường dẫn' }).getByRole('link', { name: 'Ngân hàng đề' })
+    const parent = page
+      .getByRole('navigation', { name: 'Đường dẫn' })
+      .getByRole('link', { name: 'Ngân hàng đề' })
     await parent.press('Enter')
     const dialog = page.getByRole('dialog')
     await expect(dialog).toContainText('Bỏ thay đổi chưa lưu?')
@@ -125,3 +127,49 @@ for (const width of [390, 1366])
     await dialog.getByRole('button', { name: 'Bỏ thay đổi' }).click()
     await expect(page).toHaveURL(/teacher\/problems$/)
   })
+
+for (const [width, height] of [
+  [580, 1025],
+  [1366, 768],
+])
+  test('F14 nhấn đúp xác nhận không mở nhầm đề phía dưới ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    let copies = 0
+    await page.route('**/api/problems', (route) => {
+      copies++
+      return route.fulfill({ json: { id: 304 } })
+    })
+    await page.goto('/teacher/problems/1/edit')
+    await page.getByRole('button', { name: 'Nhân bản' }).click()
+    const accept = page.getByRole('dialog').getByRole('button', { name: 'Xác nhận' })
+    await expect(accept).toBeVisible()
+    await accept.click({ trial: true })
+    const box = (await accept.boundingBox())!
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2
+    await page.mouse.click(x, y)
+    await page.locator('.problemGrid tbody tr').first().waitFor()
+    expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('tr'), [x, y])).toBe(
+      true,
+    )
+    await page.mouse.down({ clickCount: 2 })
+    await page.mouse.up({ clickCount: 2 })
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+    expect(copies).toBe(1)
+    expect(new URL(page.url()).pathname).toBe('/teacher/problems')
+    await page.getByRole('link', { name: 'Tạo đề', exact: true }).click()
+    await expect(page).toHaveURL(/problems\/new$/)
+  })
+
+for (const action of ['click', 'Enter']) {
+  test('F14 cho phép thao tác tiếp theo bằng ' + action, async ({ page }) => {
+    await page.route('**/api/problems', (route) => route.fulfill({ json: { id: 304 } }))
+    await page.goto('/teacher/problems/1/edit')
+    await page.getByRole('button', { name: 'Nhân bản' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Xác nhận' }).click()
+    const create = page.getByRole('link', { name: 'Tạo đề', exact: true })
+    if (action === 'click') await create.click()
+    else await create.press('Enter')
+    await expect(page).toHaveURL(/problems\/new$/)
+  })
+}

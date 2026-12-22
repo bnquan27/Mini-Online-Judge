@@ -36,6 +36,26 @@ export function Dialogs() {
       window.clearTimeout(timer)
     }
   }, [])
+  function accept(event: React.MouseEvent) {
+    const { clientX, clientY, detail } = event
+    if (detail > 0) {
+      document.addEventListener(
+        'click',
+        (next) => {
+          if (
+            next.detail > 0 &&
+            Math.abs(next.clientX - clientX) <= 4 &&
+            Math.abs(next.clientY - clientY) <= 4
+          ) {
+            next.preventDefault()
+            next.stopPropagation()
+          }
+        },
+        { capture: true, once: true, signal: AbortSignal.timeout(500) },
+      )
+    }
+    answer(true)
+  }
   function answer(ok: boolean) {
     pending = undefined
     setQuestion(undefined)
@@ -43,13 +63,19 @@ export function Dialogs() {
   }
   return (
     <>
-      {notice && <div className="appToast panel" role="status">{notice}</div>}
+      {notice && (
+        <div className="appToast panel" role="status">
+          {notice}
+        </div>
+      )}
       {question && (
         <Modal title="Xác nhận" close={() => answer(false)}>
           <p>{question.message}</p>
           <div className="row">
             <button onClick={() => answer(false)}>Hủy</button>
-            <button className="primary" onClick={() => answer(true)}>{question.accept}</button>
+            <button className="primary" onClick={accept}>
+              {question.accept}
+            </button>
           </div>
         </Modal>
       )}
