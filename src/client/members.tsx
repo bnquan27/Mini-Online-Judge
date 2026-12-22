@@ -57,7 +57,11 @@ function ImportInvitations({ path, close, reload }: Props) {
     setRows([])
     const Excel = await import('exceljs')
     const book = new Excel.Workbook()
-    await book.xlsx.load(await file.arrayBuffer())
+    try {
+      await book.xlsx.load(await file.arrayBuffer())
+    } catch {
+      throw Error('Không đọc được tệp Excel. Hãy kiểm tra tệp và lưu lại ở định dạng .xlsx.')
+    }
     const sheet = book.worksheets[0]
     if (!sheet || sheet.rowCount < 2 || sheet.rowCount > 501)
       throw Error('Cần từ 1 đến 500 dòng dưới tiêu đề.')
@@ -66,6 +70,8 @@ function ImportInvitations({ path, close, reload }: Props) {
       email = 0
     headers.eachCell((cell, column) => {
       const key = cell.text.trim().toUpperCase()
+      if ((key === 'MSSV' && code) || (key === 'EMAIL' && email))
+        throw Error('Trùng cột ' + (key === 'MSSV' ? 'MSSV' : 'Email') + '. Chỉ giữ một cột cho mỗi định danh.')
       if (key === 'MSSV') code = column
       if (key === 'EMAIL') email = column
     })
@@ -73,8 +79,12 @@ function ImportInvitations({ path, close, reload }: Props) {
     const data: Row[] = []
     sheet.eachRow((row, line) => {
       if (line === 1) return
-      const c = code ? row.getCell(code).text.trim() : '',
-        e = email ? row.getCell(email).text.trim() : ''
+      const cell = code ? row.getCell(code) : undefined
+      const c =
+        cell && typeof cell.value === 'number' && Number.isInteger(cell.value) && /^0+$/.test(cell.numFmt)
+          ? String(cell.value).padStart(cell.numFmt.length, '0')
+          : cell?.text.trim() ?? ''
+      const e = email ? row.getCell(email).text.trim() : ''
       const invalid =
         !c && !e
           ? 'Thiếu MSSV hoặc email.'

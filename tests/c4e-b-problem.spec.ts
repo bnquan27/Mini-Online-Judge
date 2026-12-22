@@ -1,0 +1,150 @@
+import { expect, test } from '@playwright/test'
+import { initialProblem } from '../src/shared/model'
+
+test.beforeEach(async ({ page }) => {
+  const user = {
+    id: 1,
+    name: 'Giảng viên',
+    role: 'instructor',
+    status: 'ACTIVE',
+  }
+  const problems = ['DRAFT', 'PUBLIC'].map((status, i) => ({
+    ...initialProblem,
+    ownerId: 1,
+    id: i + 1,
+    title: 'Tổng số ' + i,
+    slug: 'tong-' + i,
+    status,
+  }))
+  await page.route('**/api/me', (route) => route.fulfill({ json: user }))
+  await page.route('**/api/data', (route) =>
+    route.fulfill({
+      json: {
+        problems,
+        classes: [],
+        assignments: [],
+        users: [],
+        jobs: [],
+        ranks: [],
+      },
+    }),
+  )
+})
+
+test('F02 mục cuối và bàn phím sau đổi kích thước', async ({ page }) => {
+  await page.goto('/teacher/problems/new')
+  const nav = page.getByRole('navigation', { name: 'Các phần của đề' })
+  const last = nav.getByText('Mã mẫu')
+  await last.press('Enter')
+  await expect(last).toHaveAttribute('aria-current', 'location')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  await expect(last).toHaveAttribute('aria-current', 'location')
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await expect(nav.getByText('Thông tin')).toHaveAttribute('aria-current', 'location')
+})
+
+test('F03 F10 xem trước, giữ nội dung cũ và nhập đúng cặp', async ({ page }) => {
+  await page.goto('/teacher/problems/new')
+  const statement = page.getByLabel('Nội dung Markdown')
+  await statement.fill('Bản gốc')
+  const file = {
+    name: 'de.md',
+    mimeType: 'text/markdown',
+    buffer: Buffer.from('# Nội dung mới'),
+  }
+  const input = page.getByLabel('Nhập tệp đề')
+  await input.setInputFiles(file)
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Nội dung mới')
+  await page.keyboard.press('Escape')
+  await expect(statement).toHaveValue('Bản gốc')
+  await input.setInputFiles(file)
+  await dialog.getByRole('button', { name: 'Ghi đè nội dung' }).click()
+  await expect(statement).toHaveValue(/Nội dung mới/)
+  await page.locator('input[type=file][multiple]').setInputFiles(
+    ['out', 'in'].map((ext) => ({
+      name: '01.' + ext,
+      mimeType: 'text/plain',
+      buffer: Buffer.from(ext === 'in' ? '3 4' : '7'),
+    })),
+  )
+  await expect(page.getByRole('textbox', { name: 'Input', exact: true })).toHaveValue('3 4')
+  await expect(page.getByRole('textbox', { name: 'Output', exact: true })).toHaveValue('7')
+})
+
+test('F04 F07 mặc định riêng tư, lỗi giữ dữ liệu và lưu thành công về kho', async ({ page }) => {
+  let attempts = 0
+  await page.route('**/api/problems', (route) => {
+    expect(route.request().postDataJSON().status).toBe('PRIVATE')
+    return ++attempts === 1
+      ? route.fulfill({ status: 400, json: { message: 'Tên đã tồn tại' } })
+      : route.fulfill({ json: { id: 3 } })
+  })
+  await page.goto('/teacher/problems/new')
+  await expect(page.getByRole('switch', { name: 'Công khai' })).not.toBeChecked()
+  await page.getByLabel('Tên đề').fill('Đề mới')
+  const publish = page.getByRole('button', { name: 'Xuất bản', exact: true })
+  const accept = page.getByRole('dialog').getByRole('button', { name: 'Xác nhận' })
+  await publish.click()
+  await accept.click()
+  await expect(page.getByText('Tên đã tồn tại').first()).toBeVisible()
+  await expect(page.getByLabel('Tên đề')).toHaveValue('Đề mới')
+  await publish.click()
+  await accept.click()
+  await expect(page).toHaveURL(/\/teacher\/problems$/)
+})
+
+test('F05 F08 xác nhận nhân bản và chỉ xóa nháp', async ({ page }) => {
+  let copies = 0
+  let deletes = 0
+  await page.route('**/api/problems', (route) => {
+    const saved = route.request().postDataJSON()
+    expect(saved).toMatchObject({ id: 0, status: 'DRAFT', title: 'Tổng số 1 (bản sao)' })
+    expect(saved.slug).toMatch(/^tong-1-\d+$/)
+    copies++
+    return route.fulfill({ json: { id: 3 } })
+  })
+  await page.route('**/api/problems/1', (route) => {
+    expect(route.request().method()).toBe('DELETE')
+    deletes++
+    return route.fulfill({ json: { ok: true } })
+  })
+  await page.goto('/teacher/problems/2/edit')
+  await expect(page.getByRole('switch', { name: 'Công khai' })).toBeChecked()
+  const remove = page.getByRole('button', { name: 'Xóa nháp' })
+  await expect(remove).toHaveCount(0)
+  await page.getByRole('button', { name: 'Nhân bản' }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  expect(copies).toBe(0)
+  await page.getByRole('button', { name: 'Nhân bản' }).dblclick()
+  await page.getByRole('dialog').getByRole('button', { name: 'Xác nhận' }).click()
+  await expect(page).toHaveURL(/\/teacher\/problems$/)
+  expect(copies).toBe(1)
+  await page.goto('/teacher/problems/1/edit')
+  await remove.click()
+  await page.keyboard.press('Escape')
+  expect(deletes).toBe(0)
+  await remove.click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Xác nhận' }).click()
+  await expect(page).toHaveURL(/\/teacher\/problems$/)
+  expect(deletes).toBe(1)
+})
+
+test('F10 không thêm quá 100 test kể cả test sẵn có', async ({ page }) => {
+  await page.goto('/teacher/problems/new')
+  await page.getByRole('button', { name: 'Thêm test' }).click()
+  const files = Array.from({ length: 100 }, (_, i) =>
+    ['in', 'out'].map((ext) => ({
+      name: i + '.' + ext,
+      mimeType: 'text/plain',
+      buffer: Buffer.from('1'),
+    })),
+  ).flat()
+  const picker = page.locator('input[type=file][multiple]')
+  await picker.setInputFiles(files)
+  await expect(page.getByText('Mỗi đề có tối đa 100 test.')).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Input', exact: true })).toHaveCount(1)
+  await expect(picker).toHaveValue('')
+})

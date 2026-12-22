@@ -1,4 +1,5 @@
 import * as Dialog from '@radix-ui/react-dialog'
+import { Dialogs } from './dialogs'
 import { createRoot } from 'react-dom/client'
 import { useState, useEffect, useRef, lazy, Suspense } from 'react'
 import {
@@ -211,6 +212,25 @@ function App() {
   ] as const
   const label =
     path === '/profile' ? 'Hồ sơ cá nhân' : links.findLast(([k]) => path.startsWith(base + '/' + k))?.[1]
+  const parts = path.slice(base.length + 1).split('/')
+  const [section, item, tab, detail, edit] = parts
+  const trail: [string, string][] = [[admin ? 'Giảng viên' : 'Sinh viên', base + '/dashboard']]
+  if (section === 'problems' && item) {
+    trail.push(['Ngân hàng đề', base + '/problems'], [item === 'new' ? 'Tạo đề' : 'Sửa đề', path])
+  } else if (section === 'classes' && item) {
+    const classes = base + '/classes'
+    trail.push(['Lớp của tôi', classes])
+    if (/^\d+$/.test(item)) {
+      const root = classes + '/' + item
+      trail.push([data.classes?.find((c) => c.id === Number(item))?.name || 'Lớp #' + item, root])
+      const names: Record<string, string> = {
+        assignments: 'Bài thực hành', grades: 'Bảng điểm', members: 'Thành viên',
+        settings: 'Cài đặt', leaderboard: 'Xếp hạng',
+      }
+      if (tab) trail.push([names[tab] || tab, root + '/' + tab])
+      if (detail) trail.push([edit ? 'Sửa bài' : detail === 'new' ? 'Tạo bài' : 'Bài #' + detail, path])
+    } else trail.push([item === 'new' ? 'Tạo lớp' : label || 'Lớp học', path])
+  } else trail.push([label || 'Tổng quan', path])
   const renderLinks = (items: readonly (typeof links)[number][]) =>
     items.map(([k, name, Icon]) => (
       <NavLink key={k} end={k === 'classes'} title={name} to={base + '/' + k}>
@@ -227,7 +247,7 @@ function App() {
       {mobile && <Dialog.Title className="sr-only">Menu chính</Dialog.Title>}
       {mobile && <Dialog.Close>Đóng menu</Dialog.Close>}
       <Brand />
-      <nav onClick={() => menu(false)}>
+      <nav aria-label="Điều hướng chính" onClick={() => menu(false)}>
         {admin ? renderLinks(links) : (
           <>
             {renderLinks(links.filter(([k]) => k === 'dashboard'))}
@@ -291,11 +311,16 @@ function App() {
                   <PanelLeft />
                 </button>
               )}
-              <span className="crumb">
-                {admin ? 'Giảng viên' : 'Sinh viên'}
-                <ChevronRight />
-                {label}
-              </span>
+              <nav className="crumb" aria-label="Đường dẫn">
+                {trail.map(([name, to], i) => (
+                  <span key={i}>
+                    {i > 0 && <ChevronRight aria-hidden="true" />}
+                    {i === trail.length - 1
+                      ? <span aria-current="page">{name}</span>
+                      : to === path ? <span>{name}</span> : <Link to={to} title={name}>{name}</Link>}
+                  </span>
+                ))}
+              </nav>
               <div className="grow" />
               {toggle}
               <Link aria-label={'Hồ sơ của ' + u.name} className="identity" to="/profile">
@@ -383,5 +408,8 @@ function App() {
   )
 }
 createRoot(document.getElementById('root')!).render(
-  <RouterProvider router={createBrowserRouter([{ path: '*', element: <App /> }])} />,
+  <>
+    <RouterProvider router={createBrowserRouter([{ path: '*', element: <App /> }])} />
+    <Dialogs />
+  </>,
 )

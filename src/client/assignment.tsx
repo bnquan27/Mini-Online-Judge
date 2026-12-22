@@ -3,7 +3,9 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { Plus, GripVertical, Trash2, ArrowUp } from 'lucide-react'
 import { lang, initialAssignment, phase, scoreText, type Assignment } from '../shared/model'
 import { api, Heading, Badge, Missing, useAction, useApp, Button } from './ui'
-import { useDirty, reorder } from './forms'
+import { reorder } from './forms'
+import { useDirty } from './dirty'
+import { confirmAction, notify } from './dialogs'
 import { AssignmentDetail } from './pages'
 export function AssignmentForm() {
   const state = useApp()
@@ -23,8 +25,8 @@ export function AssignmentForm() {
     [page, setPage] = useState(1),
     [preview, setPreview] = useState(false),
     drag = useRef(0)
-  const { busy, run, error } = useAction()
-  useDirty(JSON.stringify(a) !== JSON.stringify(original))
+  const { busy, run, error, clearError } = useAction()
+  const allowNavigation = useDirty(JSON.stringify(a) !== JSON.stringify(original))
   if (id && (!original.id || (classId && original.classId !== Number(classId)))) return <Missing />
   if (preview) return <AssignmentDetail a={a} onBack={() => setPreview(false)} />
   const locked = a.status !== 'DRAFT'
@@ -39,19 +41,66 @@ export function AssignmentForm() {
   const pages = Math.max(1, Math.ceil(choices.length / pageSize))
   const current = Math.min(page, pages)
   function edit(patch: Partial<Assignment>) {
+    clearError()
     set({ ...a, ...patch })
   }
-  function save(status: Assignment['status'], duplicate = false) {
-    if (!duplicate && status !== 'DRAFT' && !confirm('Xác nhận áp dụng cho toàn lớp?')) return
+  function removeDraft() {
+    if (!id || locked || original.status !== 'DRAFT') return
     run(async () => {
+      if (!(await confirmAction('Xóa bản nháp “' + original.title + '”? Không thể hoàn tác.', 'Xóa nháp')))
+        return
+      await api('assignments/' + original.id, undefined, 'DELETE')
+      await refresh()
+      allowNavigation()
+      nav('/teacher/classes/' + original.classId + '/assignments', {
+        replace: true,
+      })
+      notify('Đã xóa bản nháp bài thực hành.')
+    })
+  }
+  function save(status: Assignment['status'], duplicate = false) {
+    run(async () => {
+      const checkDeadline = () => {
+        if (status === 'ARCHIVED') return
+        if (
+          (a.due && a.due <= Date.now()) ||
+          (!a.due && (status === 'ASSIGNED' || (duplicate && original.due)))
+        )
+          throw Error('Hãy chọn hạn nộp trong tương lai.')
+      }
+      if (status !== 'ARCHIVED') {
+        if (!duplicate && locked && (a.due < original.due || a.end < original.end))
+          throw Error('Chỉ được gia hạn, không được rút ngắn thời gian nộp.')
+        checkDeadline()
+        if (a.open && a.due && a.due <= a.open) throw Error('Hạn nộp phải sau giờ mở.')
+        if (a.end && (!a.due || a.end <= a.due)) throw Error('Hạn muộn phải sau hạn nộp.')
+        if (status === 'ASSIGNED' && !a.open) throw Error('Hãy chọn giờ mở bài.')
+      }
+      if (duplicate) {
+        const classroom = classes.find((c) => c.id === target)
+        if (!classroom) throw Error('Hãy chọn lớp nhận bản sao.')
+        if (
+          !(await confirmAction(
+            'Nhân bản “' + a.title + '” thành bản nháp trong lớp ' + classroom.name + '?',
+            'Nhân bản',
+          ))
+        )
+          return
+      } else if (status !== 'DRAFT') {
+        const action = status === 'ARCHIVED' ? 'Lưu trữ' : locked ? 'Gia hạn' : 'Giao bài'
+        if (!(await confirmAction(action + ' “' + a.title + '” cho toàn lớp?', action))) return
+      }
+      checkDeadline()
       const { id } = await api<{ id: number }>('assignments', {
         ...a,
         classId: duplicate ? target : a.classId,
         status,
-        ...(duplicate ? { id: 0, title: a.title + ' (bản sao)' } : {}),
+        ...(duplicate ? { id: 0, title: a.title.slice(0, 170) + ' (bản sao)' } : {}),
       })
       await refresh()
+      allowNavigation()
       nav('/teacher/assignments/' + id)
+      notify(duplicate ? 'Đã nhân bản bài thực hành.' : 'Đã lưu bài thực hành.')
     })
   }
   const total = a.items.reduce((s, x) => s + x.max, 0)
@@ -75,12 +124,18 @@ export function AssignmentForm() {
             Xem trước
           </button>
         )}
+        {id && !locked && original.status === 'DRAFT' && (
+          <button disabled={busy} onClick={removeDraft}>
+            Xóa nháp
+          </button>
+        )}
         {id && (
           <button disabled={!target || busy} onClick={() => save('DRAFT', true)}>
             Nhân bản
           </button>
         )}
       </Heading>
+      {error && <div ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>{error}</div>}
       <label>
         {id ? 'Lớp nhận bản sao' : 'Lớp học'}
         <select
@@ -290,7 +345,6 @@ export function AssignmentForm() {
         </fieldset>
       </div>
       <fieldset disabled={busy} className="row footer">
-        {error}
         {!locked && <button onClick={() => save('DRAFT')}>Lưu nháp</button>}
         {phase(a) === 'Đã đóng' && <button onClick={() => save('ARCHIVED')}>Lưu trữ</button>}
         {a.status !== 'ARCHIVED' && (

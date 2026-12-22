@@ -37,13 +37,13 @@ export type State = Data & {
 }
 export const Context = createContext<State>(null!)
 export const useApp = () => useContext(Context)
-export async function api<T = unknown>(path: string, body?: unknown): Promise<T> {
+export async function api<T = unknown>(path: string, body?: unknown, method?: 'DELETE'): Promise<T> {
   let r: Response
   try {
     r = await fetch(
       '/api/' + path,
       body === undefined
-        ? {}
+        ? { method }
         : {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },

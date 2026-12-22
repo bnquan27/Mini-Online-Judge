@@ -36,10 +36,22 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   student = await signIn('student')
 })
 
-test.beforeEach(async ({ page, context }) => {
+test.beforeEach(async ({ context }) => {
   await context.addCookies(teacher)
-  page.on('dialog', (dialog) => dialog.accept())
+
 })
+
+async function confirmDialog(page: Page, name = 'Xác nhận') {
+  await page.getByRole('dialog').getByRole('button', { name, exact: true }).click()
+}
+
+async function reopenProblem(page: Page, title: string) {
+  await expect(page).toHaveURL(/\/teacher\/problems$/)
+  await page.getByRole('searchbox').fill(title)
+  await page.getByRole('row').filter({ hasText: title }).getByRole('link').click()
+  await expect(page).toHaveURL(/\/problems\/\d+\/edit$/)
+  await expect(page.getByLabel('Tên đề', { exact: true })).toHaveValue(title)
+}
 
 async function asStudent(context: BrowserContext) {
   await context.clearCookies()
@@ -111,9 +123,12 @@ test('Đề mới · chỉ Python, không có lớp hoặc mã mẫu bắt buộ
     await page.getByRole('checkbox', { name: 'Input rỗng' }).nth(i).check()
     await page.getByRole('textbox', { name: 'Output' }).nth(i).fill('2')
   }
-  await page.getByRole('button', { name: 'Công khai', exact: true }).click()
-  await expect(page).toHaveURL(/problems\/\d+\/edit$/)
-  const pid = Number(page.url().split('/').at(-2))
+  await page.getByRole('switch', { name: 'Công khai' }).click()
+  const saved = page.waitForResponse('**/api/problems')
+  await page.getByRole('button', { name: 'Xuất bản', exact: true }).click()
+  await confirmDialog(page)
+  await expect(page).toHaveURL(/\/teacher\/problems$/)
+  const pid = (await (await saved).json()).id
   const bad = await page.request.post('/api/assignments', {
     headers: { origin: new URL(page.url()).origin },
     data: {
@@ -156,6 +171,7 @@ test('Giao bài · chỉ định riêng C++ và Python theo từng đề, giữ 
     await page.getByLabel('Ngôn ngữ cho ' + problem.title).selectOption(language)
   }
   await page.getByRole('button', { name: 'Giao bài', exact: true }).click()
+  await confirmDialog(page, 'Giao bài')
   await expect(page).toHaveURL(/assignments\/\d+$/)
   const aid = Number(page.url().split('/').at(-1))
   await asStudent(context)
@@ -184,8 +200,8 @@ test('PROBLEM-01 · save a draft and find it by code, status, and difficulty', a
   await page.getByLabel('Bộ nhớ (MB)').fill('128')
   await page.getByLabel('Ngôn ngữ cho phép').selectOption('py')
   await page.getByRole('button', { name: 'Lưu nháp' }).click()
-  await expect(page).toHaveURL(/\/teacher\/problems\/\d+\/edit$/)
-  await page.getByRole('link', { name: 'Ngân hàng đề', exact: true }).click()
+  await expect(page).toHaveURL(/\/teacher\/problems$/)
+
   await page.getByRole('searchbox').fill(code)
   const saved = page.getByRole('row').filter({ hasText: title })
   await expect(saved).toContainText('Bản nháp')
@@ -225,17 +241,21 @@ test('TEST-01 · edit test cases and require positive weights before publishing'
   await expect(page.getByText(/\b25%/)).toBeVisible()
   await weights.nth(0).fill('0')
   await weights.nth(1).fill('0')
-  const publish = page.getByRole('button', { name: 'Công khai', exact: true })
+  await page.getByRole('switch', { name: 'Công khai' }).click()
+  const publish = page.getByRole('button', { name: 'Xuất bản', exact: true })
   await publish.click()
+  await confirmDialog(page)
   await expect(page.getByRole('alert')).toContainText('tổng trọng số dương')
   await page.getByRole('button', { name: 'Đặt tất cả về 1' }).click()
   await expect(page.getByRole('heading', { name: /Tổng trọng số 2/ })).toBeVisible()
   await expect(page.getByText(/\b50%/)).toHaveCount(2)
   await publish.click()
+  await confirmDialog(page)
   await expect(page.getByRole('alert')).toContainText('Input test 1')
   const emptyInput = page.getByRole('checkbox', { name: 'Input rỗng' })
   await emptyInput.check()
   await publish.click()
+  await confirmDialog(page)
   await expect(page.getByRole('alert')).toContainText('Output test 1')
   const input = page.getByRole('textbox', { name: 'Input', exact: true }).first()
   await input.fill('123')
@@ -244,7 +264,8 @@ test('TEST-01 · edit test cases and require positive weights before publishing'
   await emptyInput.check()
   await page.getByRole('checkbox', { name: 'Output rỗng' }).check()
   await publish.click()
-  await expect(page).toHaveURL(/\/teacher\/problems\/\d+\/edit$/)
+  await confirmDialog(page)
+  await expect(page).toHaveURL(/\/teacher\/problems$/)
   await asStudent(context)
   await page.goto('/problems')
   await page.getByRole('searchbox').fill(title)
@@ -262,15 +283,22 @@ test('PROBLEM-02 · restrict visibility, archive, and restore a published proble
   await page.goto('/teacher/problems')
   const problem = await seedProblem(page, name('Đổi quyền xem'), 'PUBLIC')
   await page.goto(`/teacher/problems/${problem.id}/edit`)
-  await page.getByRole('button', { name: 'Xuất bản riêng tư' }).click()
+  await page.getByRole('switch', { name: 'Công khai' }).click()
+  await page.getByRole('button', { name: 'Lưu thay đổi' }).click()
+  await confirmDialog(page)
+  await reopenProblem(page, problem.title)
   await expect(page.getByText('Riêng tư', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Lưu trữ', exact: true }).click()
+  await confirmDialog(page)
+  await reopenProblem(page, problem.title)
   await expect(page.getByRole('button', { name: 'Khôi phục' })).toBeVisible()
   await page.goto(`/teacher/classes/${classId}/assignments/new`)
   await page.getByPlaceholder('Tìm đề đã xuất bản').fill(problem.title)
   await expect(page.getByRole('button', { name: problem.title, exact: true })).toHaveCount(0)
   await page.goto(`/teacher/problems/${problem.id}/edit`)
   await page.getByRole('button', { name: 'Khôi phục' }).click()
+  await confirmDialog(page)
+  await reopenProblem(page, problem.title)
   await expect(page.getByText('Riêng tư', { exact: true })).toBeVisible()
   await asStudent(context)
   await page.goto('/problems')
@@ -297,6 +325,7 @@ test('PROBLEM-02 · explain why a problem in an active assignment cannot be arch
   })
   await page.goto(`/teacher/problems/${problem.id}/edit`)
   await page.getByRole('button', { name: 'Lưu trữ', exact: true }).click()
+  await confirmDialog(page)
   await expect(page.getByRole('alert')).toContainText('Đề thuộc bài thực hành chưa kết thúc')
   await expect(page.getByText('Riêng tư', { exact: true })).toBeVisible()
 })
@@ -312,6 +341,8 @@ test('PROBLEM-03 · preview Markdown and duplicate a published problem as a draf
   await expect(page.getByText('In kết quả.', { exact: true })).toBeVisible()
   await expect(page.locator('article mark')).toHaveCount(0)
   await page.getByRole('button', { name: 'Nhân bản' }).click()
+  await confirmDialog(page)
+  await reopenProblem(page, problem.title + ' (bản sao)')
   await expect(page.getByLabel('Tên đề', { exact: true })).toHaveValue(problem.title + ' (bản sao)')
   await expect(page.getByText('Bản nháp', { exact: true })).toBeVisible()
   await expect(page.getByLabel('Trọng số', { exact: true }).nth(0)).toHaveValue('2')
@@ -377,6 +408,7 @@ test('ASSIGNMENT-01 and ASSIGNMENT-03 · author, reorder, edit, assign, and exte
   await page.getByLabel('Điểm tối đa').nth(0).fill('6')
   await expect(page.getByLabel('Hạn muộn')).toHaveCount(0)
   await page.getByRole('button', { name: 'Giao bài', exact: true }).click()
+  await confirmDialog(page, 'Giao bài')
   await expect(page.getByText('Đang mở', { exact: true })).toBeVisible()
   await expect(
     page
@@ -393,6 +425,7 @@ test('ASSIGNMENT-01 and ASSIGNMENT-03 · author, reorder, edit, assign, and exte
   await expect(page.getByRole('alert')).toContainText('Chỉ được gia hạn')
   await page.getByLabel('Hạn nộp').fill(localTime(now + 2 * day))
   await page.getByRole('button', { name: 'Gia hạn' }).click()
+  await confirmDialog(page, 'Gia hạn')
   await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Chỉnh sửa', exact: true }).click()
   await expect(page.getByLabel('Hạn nộp')).toHaveValue(localTime(now + 2 * day))
@@ -411,12 +444,17 @@ test('ASSIGNMENT-03 · archive a closed assignment and duplicate its configurati
     title: name('Bài đã đóng'),
     status: 'ASSIGNED',
     open: now - 2 * day,
-    due: now - day,
+    due: now + 3000,
     items: [{ pid: problem.id, max: 7 }],
   } satisfies Assignment & {classId:number}
   const id = await saveRecord(page, 'assignments', assignment)
+  await expect.poll(() => Date.now(), { timeout: 7000 }).toBeGreaterThan(assignment.due)
   await page.goto(`/teacher/classes/${classId}/assignments/${id}/edit`)
   await page.getByRole('button', { name: 'Nhân bản' }).click()
+  await expect(page.getByRole('alert')).toContainText('tương lai')
+  await page.getByLabel('Hạn nộp').fill(localTime(now + day))
+  await page.getByRole('button', { name: 'Nhân bản' }).click()
+  await confirmDialog(page, 'Nhân bản')
   const copyTitle = assignment.title + ' (bản sao)'
   await expect(page.getByRole('heading', { name: copyTitle, exact: true })).toBeVisible()
   const copyPath = new URL(page.url()).pathname.replace('/teacher', '')
@@ -429,6 +467,7 @@ test('ASSIGNMENT-03 · archive a closed assignment and duplicate its configurati
   ).toBeVisible()
   await page.goto(`/teacher/classes/${classId}/assignments/${id}/edit`)
   await page.getByRole('button', { name: 'Lưu trữ' }).click()
+  await confirmDialog(page, 'Lưu trữ')
   await expect(page.getByText('Lưu trữ', { exact: true })).toBeVisible()
   await expect(page.getByRole('row').filter({ hasText: problem.title })).toBeVisible()
   await asStudent(context)

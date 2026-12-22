@@ -29,6 +29,7 @@ import {
   type Assignment,
   type Problem,
 } from '../shared/model'
+import { confirmAction } from './dialogs'
 import { api, useApp, Missing, Modal, Button, date, useAction } from './ui'
 import { Statement } from './markdown'
 import { Verdict } from './pages'
@@ -207,8 +208,8 @@ function DetailView({ id, toggle }: { id: number; toggle: ReactNode }) {
             </button>
             {(!admin || j.uid === user.id) && (
               <button
-                onClick={() => {
-                  if (confirm('Thay bản nháp bằng mã đã nộp?'))
+                onClick={async () => {
+                  if (await confirmAction('Thay bản nháp bằng mã đã nộp?'))
                     nav(path, {
                       state: { source: j.source, language: j.language },
                     })
@@ -323,17 +324,18 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
       window.removeEventListener('resize', update)
     }
   }, [])
-  function send(submit: boolean) {
+  async function send(submit: boolean) {
+    if (document.querySelector('[role="dialog"]')) return
     if (pending || closed || (submit && remaining <= 0) || !code.trim()) return
     if (
       submit &&
       (late || remaining === 1 || previewAttempt) &&
-      !confirm(
+      !(await confirmAction(
         (previewAttempt ? 'Chế độ xem thử chưa kết nối máy chấm. ' + previewAttempt + ' ' : '') +
           (late ? 'Nộp muộn bị trừ ' + a!.penalty + '%. ' : '') +
           (remaining === 1 ? 'Đây là lượt cuối. ' : '') +
           'Xác nhận nộp bài?',
-      )
+      ))
     )
       return
     page(2)
@@ -444,9 +446,9 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
           disabled={p.languages.length === 1}
           title={p.languages.length === 1 ? 'Ngôn ngữ do giảng viên chỉ định' : 'Ngôn ngữ'}
           value={language}
-          onChange={(e) => {
+          onChange={async (e) => {
             const l = e.target.value as Language
-            if (!saved && !confirm('Bản nháp chưa được lưu. Đổi ngôn ngữ sẽ mất mã hiện tại. Tiếp tục?'))
+            if (!saved && !(await confirmAction('Bản nháp chưa được lưu. Đổi ngôn ngữ sẽ mất mã hiện tại. Tiếp tục?')))
               return
             choose(l)
             change(localStorage[key + '.' + l] ?? p[l])
@@ -482,8 +484,8 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
         </button>
         <button
           title="Khôi phục mã mẫu"
-          onClick={() => {
-            if (confirm('Thay bản nháp bằng mã mẫu?')) change(p[language])
+          onClick={async () => {
+            if (await confirmAction('Thay bản nháp bằng mã mẫu?')) change(p[language])
           }}
         >
           <RotateCcw />

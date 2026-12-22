@@ -533,6 +533,28 @@ header > button:hover {
   background: var(--soft);
   color: var(--accent);
 }
+.appToast {
+  position: fixed;
+  inset: auto 1rem 1rem auto;
+  max-width: calc(100vw - 2rem);
+  z-index: 1200;
+  padding: 12px 18px;
+}
+.crumb,
+.crumb > span {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.crumb a,
+.crumb [aria-current] {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.crumb a:hover {
+  text-decoration: underline;
+}
 .crumb {
   font-size: 13px;
   color: var(--muted);
@@ -1018,7 +1040,8 @@ article ol {
   header {
     padding: 0 12px;
   }
-  .crumb,
+  .crumb > span:not(:nth-last-child(2)),
+  .crumb > span > svg,
   .identity span {
     display: none;
   }

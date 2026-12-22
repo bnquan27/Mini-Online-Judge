@@ -134,12 +134,9 @@ test('SUBMISSION-01 · Xác nhận lượt cuối, chống gửi trùng và hai 
   const { student, aid, path, workspace } = await fixture(page, { limit: 1 })
   await page.goto(workspace)
   await writeCode(page, correct)
-  const dialog = page.waitForEvent('dialog')
-  const press = page.keyboard.press('Control+Enter')
-  const prompt = await dialog
-  expect(prompt.message()).toContain('lượt cuối')
-  await prompt.dismiss()
-  await press
+  await page.keyboard.press('Control+Enter')
+  await expect(page.getByRole('dialog')).toContainText('lượt cuối')
+  await page.keyboard.press('Escape')
   const data = { source: correct, language: 'py', confirmLast: true, aid }
   const requests = [randomUUID(), randomUUID()]
   const send = (request: string) =>
@@ -207,8 +204,8 @@ test('SUBMISSION-02 · Chấm một phần, bảo vệ test ẩn và khôi phụ
   expect(JSON.stringify(job)).not.toContain('11111')
   await page.goto('/submissions/' + id)
   await expect(page.getByText(/1 \/ 2 test đạt/)).toBeVisible()
-  page.once('dialog', (d) => d.accept())
   await page.getByText('Mở trong trình soạn thảo').click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Xác nhận' }).click()
   await expect(page).toHaveURL(origin + workspace)
   await expect(page.locator('.view-lines')).toContainText('print(5)')
 })
@@ -395,14 +392,11 @@ test('ASSIGNMENT-02 · Nộp muộn cần xác nhận cả khi dùng phím tắt
   const { workspace, student } = await fixture(page, { due: Date.now() - 1000, end: Date.now() + 90000 })
   await page.goto(workspace)
   await writeCode(page, correct)
-  const dialog = page.waitForEvent('dialog')
-  const press = page.keyboard.press('Control+Enter')
-  const prompt = await dialog
-  expect(prompt.message()).toContain('20%')
-  await prompt.dismiss()
-  await press
-  expect((await (await student.get('/api/data')).json()).jobs).toHaveLength(0)
-  page.once('dialog', (d) => d.accept())
   await page.keyboard.press('Control+Enter')
+  await expect(page.getByRole('dialog')).toContainText('20%')
+  await page.keyboard.press('Escape')
+  expect((await (await student.get('/api/data')).json()).jobs).toHaveLength(0)
+  await page.keyboard.press('Control+Enter')
+  await page.getByRole('dialog').getByRole('button', { name: 'Xác nhận' }).click()
   await expect(page.getByText(/4 \/ 5 điểm/)).toBeVisible({ timeout: 20000 })
 })

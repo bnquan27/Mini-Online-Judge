@@ -48,12 +48,13 @@ test('N02 · Nút nộp và Ctrl+Enter cùng giải thích lượt tạm giữ',
   const message = /tạm giữ một lượt.*hoàn lượt.*máy chấm.*lỗi/
   await expect(page.locator('main > .notice')).toContainText(message)
   const dialogs: string[] = []
-  page.on('dialog', async (dialog) => {
-    dialogs.push(dialog.message())
-    await dialog.dismiss()
-  })
-  await submit.click()
-  await page.keyboard.press('Control+Enter')
+  for (const send of [() => submit.click(), () => page.keyboard.press('Control+Enter')]) {
+    await send()
+    const dialog = page.getByRole('dialog')
+    dialogs.push(await dialog.innerText())
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+  }
   expect(dialogs).toHaveLength(2)
   expect(dialogs[0]).toMatch(message)
   expect(dialogs[0]).toContain('lượt cuối')

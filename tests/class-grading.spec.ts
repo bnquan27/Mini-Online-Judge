@@ -76,12 +76,9 @@ for (const limit of [1, 2])
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
     await expect(submit).toBeEnabled()
     await expect(page.getByText(/Còn 1 lượt nộp/)).toBeVisible()
-    const confirmation = page.waitForEvent('dialog')
-    const click = submit.click()
-    const dialog = await confirmation
-    expect(dialog.message()).toContain('lượt cuối')
-    await dialog.dismiss()
-    await click
+    await submit.click()
+    await expect(page.getByRole('dialog')).toContainText('lượt cuối')
+    await page.keyboard.press('Escape')
     await page.goto('/classes/21/assignments/12')
     await expect(
       page.getByRole('row').filter({ hasText: 'Tổng' }).getByRole('cell').nth(3),

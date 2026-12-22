@@ -26,18 +26,18 @@ test('C04 saves the title without changing visibility', async ({ page }) => {
   page.on('request', (r) => {
     if (r.url().endsWith('/api/problems')) saves++
   })
-  const dialogs: string[] = []
-  page.on('dialog', async (dialog) => {
-    dialogs.push(dialog.message())
-    await dialog.dismiss()
-  })
-  await page.getByRole('button', { name: 'Xuất bản riêng tư' }).click()
-  expect(dialogs).toHaveLength(1)
+  const visibility = page.getByRole('switch', { name: 'Công khai' })
+  await expect(visibility).toBeChecked()
+  await visibility.click()
+  await page.getByRole('button', { name: 'Lưu thay đổi' }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await visibility.click()
   expect(saves).toBe(0)
   const request = page.waitForRequest('**/api/problems')
   await page.getByRole('button', { name: 'Lưu thay đổi' }).click()
   expect((await request).postDataJSON()).toMatchObject({ title: 'Tên mới', status: 'PUBLIC' })
-  expect(dialogs).toHaveLength(1)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
 test('C12 switches to Java and preserves code', async ({ page }) => {
@@ -91,25 +91,37 @@ for (const [path, create, label] of [
     await expect(page).toHaveURL(/dashboard$/)
     await page.goBack()
     await input.fill('Nội dung chưa lưu')
-    const messages: string[] = []
-    let discard = false
-    page.on('dialog', async (d) => {
-      messages.push(d.message())
-      if (discard) await d.accept()
-      else await d.dismiss()
-    })
+    const dialog = page.getByRole('dialog')
     for (const direction of ['back', 'forward']) {
       await page.evaluate((key) => (key === 'back' ? history.back() : history.forward()), direction)
-      await expect.poll(() => messages.length, { timeout: 2000 }).toBe(direction === 'back' ? 1 : 2)
+      await expect(dialog).toContainText('Bỏ thay đổi chưa lưu?')
+      await page.keyboard.press('Escape')
+      await expect(dialog).toHaveCount(0)
       await expect(page).toHaveURL(editUrl)
       await expect(input).toHaveValue('Nội dung chưa lưu')
     }
-    expect(messages).toEqual(Array(2).fill('Bỏ thay đổi chưa lưu?'))
-    discard = true
     await page.evaluate(() => history.back())
+    await dialog.getByRole('button', { name: 'Bỏ thay đổi' }).click()
     await expect(page).toHaveURL(new URL(path, editUrl).href)
-    expect(messages).toHaveLength(3)
     await page.goForward()
     await expect(input).toHaveValue('')
   })
 }
+
+for (const width of [390, 1366])
+  test('F01 F06 đường dẫn bảo vệ đề chưa lưu ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto('/teacher/problems/new')
+    const title = page.getByLabel('Tên đề', { exact: true })
+    await title.fill('Bản nháp')
+    const parent = page.getByRole('navigation', { name: 'Đường dẫn' }).getByRole('link', { name: 'Ngân hàng đề' })
+    await parent.press('Enter')
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toContainText('Bỏ thay đổi chưa lưu?')
+    await page.keyboard.press('Escape')
+    await expect(parent).toBeFocused()
+    await expect(title).toHaveValue('Bản nháp')
+    await parent.click()
+    await dialog.getByRole('button', { name: 'Bỏ thay đổi' }).click()
+    await expect(page).toHaveURL(/teacher\/problems$/)
+  })

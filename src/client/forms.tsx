@@ -1,36 +1,15 @@
 import { languages } from '../shared/languages'
-import { useState, useEffect, useRef } from 'react'
-import { unstable_usePrompt, useNavigate, useParams, Link, Navigate } from 'react-router-dom'
+import { useState, useRef } from 'react'
+import { useNavigate, useParams, Link, Navigate } from 'react-router-dom'
 import { Plus, Copy, Trash2, GripVertical, ArrowUp } from 'lucide-react'
 import { initialProblem, scoreText, lang, labels, type Problem } from '../shared/model'
 import { api, Heading, Badge, useApp, useAction, Missing, Button } from './ui'
 import { Statement } from './markdown'
-export function useDirty(dirty: boolean) {
-  unstable_usePrompt({
-    when: ({ historyAction, currentLocation, nextLocation }) =>
-      dirty && historyAction === 'POP' && currentLocation.pathname !== nextLocation.pathname,
-    message: 'Bỏ thay đổi chưa lưu?',
-  })
-  useEffect(() => {
-    if (!dirty) return
-    const leave = (e: BeforeUnloadEvent) => {
-      e.preventDefault()
-    }
-    const click = (e: MouseEvent) => {
-      const a = (e.target as Element).closest('a')
-      if (a && !a.hash && !confirm('Bỏ thay đổi chưa lưu?')) {
-        e.stopPropagation()
-        e.preventDefault()
-      }
-    }
-    window.addEventListener('beforeunload', leave)
-    document.addEventListener('click', click, true)
-    return () => {
-      window.removeEventListener('beforeunload', leave)
-      document.removeEventListener('click', click, true)
-    }
-  }, [dirty])
-}
+import { useDirty } from './dirty'
+import { confirmAction, notify } from './dialogs'
+import { ProblemNav, StatementImport } from './problem-tools'
+import { readTests } from './imports'
+export { useDirty }
 export function Students() {
   return <Navigate to="/teacher/classes" replace />
 }
@@ -47,33 +26,59 @@ export function ProblemForm() {
   const [p, set] = useState(original),
     [template, selectTemplate] = useState(original.languages[0]),
     [auto, slugify] = useState(!id),
-    drag = useRef(0)
+    drag = useRef(0),
+    testPicker = useRef<HTMLInputElement>(null)
   const { busy, run, error } = useAction()
-  useDirty(p !== original && JSON.stringify(p) !== JSON.stringify(original))
+  const [isPublic, publish] = useState(original.status === 'PUBLIC')
+  const leave = useDirty(
+    isPublic !== (original.status === 'PUBLIC') ||
+      (p !== original && JSON.stringify(p) !== JSON.stringify(original)),
+  )
   if (id && (!original.id || original.ownerId !== user.id)) return <Missing />
   function update(fields: Partial<Problem>) {
-    set({ ...p, ...fields })
+    set((current) => ({ ...current, ...fields }))
   }
   const sum = p.tests.reduce((s, t) => s + t.weight, 0)
   const language = p.languages.includes(template) ? template : p.languages[0]
-  function save(status: Problem['status'], duplicate = false) {
-    if (!duplicate && status !== p.status && !confirm('Xác nhận chuyển đề sang ' + labels[status] + '?'))
-      return
+  async function finish(message: string) {
+    await refresh()
+    leave()
+    nav('/teacher/problems', { replace: true })
+    notify(message)
+  }
+  function remove() {
     run(async () => {
-      const { id } = await api<{ id: number }>('problems', {
+      if (
+        !id ||
+        original.status !== 'DRAFT' ||
+        !(await confirmAction('Xóa vĩnh viễn đề nháp “' + p.title + '”?'))
+      )
+        return
+      await api('problems/' + id, undefined, 'DELETE')
+      await finish('Đã xóa đề nháp.')
+    })
+  }
+  function save(status: Problem['status'], duplicate = false) {
+    run(async () => {
+      if (duplicate) {
+        if (!(await confirmAction('Tạo bản sao nháp của đề “' + p.title + '”?'))) return
+      } else if (
+        status !== p.status &&
+        !(await confirmAction('Xác nhận chuyển đề sang ' + labels[status] + '?'))
+      )
+        return
+      await api('problems', {
         ...p,
         status,
         ...(duplicate
           ? {
               id: 0,
-              slug: p.slug + '-' + Date.now(),
-              title: p.title + ' (bản sao)',
+              slug: p.slug.slice(0, 66) + '-' + Date.now(),
+              title: p.title.slice(0, 170) + ' (bản sao)',
             }
           : {}),
       })
-      await refresh()
-      set({ ...p, status, id })
-      nav('/teacher/problems/' + id + '/edit', { replace: true })
+      await finish(duplicate ? 'Đã tạo bản sao nháp.' : 'Đã lưu đề.')
     })
   }
   return (
@@ -82,7 +87,12 @@ export function ProblemForm() {
         <Badge value={p.status} />
         {id && (
           <>
-            <button onClick={() => save('DRAFT', true)}>
+            {original.status === 'DRAFT' && (
+              <button disabled={busy} onClick={remove}>
+                <Trash2 /> Xóa nháp
+              </button>
+            )}
+            <button disabled={busy} onClick={() => save('DRAFT', true)}>
               <Copy />
               Nhân bản
             </button>
@@ -90,16 +100,23 @@ export function ProblemForm() {
           </>
         )}
       </Heading>
-      <div className="row stickyNav">
-        {['Thông tin', 'Nội dung', 'Test case', 'Mã mẫu'].map((x, i) => (
-          <a key={x} href={'#s' + i}>
-            {x}
-          </a>
-        ))}
-      </div>
+      <ProblemNav />
       <div className="stack">
         <section id="s0" className="panel stack">
           <h2>Thông tin chung</h2>
+          {p.status !== 'ARCHIVED' && (
+            <div className="row">
+              <button
+                role="switch"
+                aria-checked={isPublic}
+                className="problemVisibility"
+                onClick={() => publish(!isPublic)}
+              >
+                Công khai
+              </button>
+              <small>{isPublic ? 'Công khai khi xuất bản' : 'Riêng tư khi xuất bản'}</small>
+            </div>
+          )}
           <div className="pair">
             <label>
               Tên đề
@@ -206,6 +223,7 @@ export function ProblemForm() {
           </div>
         </section>
         <section id="s1" className="panel pair">
+          <StatementImport problem={p} apply={(statement) => update({ statement })} />
           <label>
             Nội dung Markdown
             <textarea rows={14} value={p.statement} onChange={(e) => update({ statement: e.target.value })} />
@@ -235,7 +253,10 @@ export function ProblemForm() {
                 draggable
                 onDragStart={() => (drag.current = i)}
                 onDragOver={(e) => e.preventDefault()}
-                onDrop={() => update({ tests: reorder(p.tests, drag.current, i) })}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  if (!e.dataTransfer.files.length) update({ tests: reorder(p.tests, drag.current, i) })
+                }}
               >
                 <strong>
                   <GripVertical /> Test {i + 1}
@@ -249,7 +270,12 @@ export function ProblemForm() {
                         {label}
                         <textarea
                           value={t[field]}
-                          onChange={(e) => edit({ [field]: e.target.value, [empty]: undefined })}
+                          onChange={(e) =>
+                            edit({
+                              [field]: e.target.value,
+                              [empty]: undefined,
+                            })
+                          }
                         />
                       </label>
                       {!t[field] && (
@@ -301,6 +327,7 @@ export function ProblemForm() {
           })}
           <div className="row">
             <button
+              disabled={busy || p.tests.length >= 100}
               onClick={() =>
                 update({
                   tests: [
@@ -321,35 +348,31 @@ export function ProblemForm() {
             <button onClick={() => update({ tests: p.tests.map((t) => ({ ...t, weight: 1 })) })}>
               Đặt tất cả về 1
             </button>
-            <label className="button">
+            <button disabled={busy} onClick={() => testPicker.current?.click()}>
               Nhập .in / .out
-              <input
-                type="file"
-                hidden
-                multiple
-                onChange={(e) => {
-                  const files = Array.from(e.target.files || [])
-                  run(async () => {
-                    const tests = await Promise.all(
-                      files
-                        .filter((f) => f.name.endsWith('.in'))
-                        .map(async (f) => {
-                          const out = files.find((x) => x.name === f.name.slice(0, -3) + '.out')
-                          if (!out) throw Error('Thiếu Output cho ' + f.name)
-                          return {
-                            input: await f.text(),
-                            expected: await out.text(),
-                            sample: false,
-                            weight: 1,
-                          }
-                        }),
-                    )
-                    if (tests.length * 2 !== files.length) throw Error('Kiểm tra lại từng cặp .in và .out')
-                    update({ tests: [...p.tests, ...tests] })
-                  })
-                }}
-              />
-            </label>
+            </button>
+            <input
+              ref={testPicker}
+              aria-label="Nhập .in / .out"
+              accept=".in,.out"
+              type="file"
+              hidden
+              multiple
+              onChange={(e) => {
+                const files = Array.from(e.target.files || [])
+                e.target.value = ''
+                if (!files.length) return
+                run(async () => {
+                  const tests = await readTests(files)
+                  if (p.tests.length + tests.length > 100) throw Error('Mỗi đề có tối đa 100 test.')
+                  set((current) => ({
+                    ...current,
+                    tests: [...current.tests, ...tests],
+                  }))
+                  notify('Đã thêm ' + tests.length + ' test.')
+                })
+              }}
+            />
           </div>
         </section>
         <section className="panel stack" id="s3">
@@ -375,16 +398,13 @@ export function ProblemForm() {
       <fieldset disabled={busy} className="row footer">
         {error}
         {id && p.status !== 'ARCHIVED' && <button onClick={() => save('ARCHIVED')}>Lưu trữ</button>}
-        {(p.status === 'DRAFT' || p.status === 'PRIVATE') && (
-          <button onClick={() => save('PUBLIC')}>Công khai</button>
-        )}
-        {(p.status === 'DRAFT' || p.status === 'PUBLIC') && (
-          <button onClick={() => save('PRIVATE')}>Xuất bản riêng tư</button>
-        )}
+        {p.status === 'DRAFT' && <button onClick={() => save('DRAFT')}>Lưu nháp</button>}
         {p.status === 'ARCHIVED' ? (
           <Button onClick={() => save('PRIVATE')}>Khôi phục</Button>
         ) : (
-          <Button onClick={() => save(p.status)}>{p.status === 'DRAFT' ? 'Lưu nháp' : 'Lưu thay đổi'}</Button>
+          <Button onClick={() => save(isPublic ? 'PUBLIC' : 'PRIVATE')}>
+            {p.status === 'DRAFT' ? 'Xuất bản' : 'Lưu thay đổi'}
+          </Button>
         )}
       </fieldset>
     </>

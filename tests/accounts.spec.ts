@@ -107,7 +107,7 @@ for (const role of ['student', 'instructor'])
     await register(page, account)
     if (role === 'instructor') await page.getByLabel('Vai trò').selectOption(role)
     await page.getByRole('button', { name: 'Đăng ký', exact: true }).click()
-    await expect(page.getByRole('navigation')).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'Điều hướng chính' })).toBeVisible()
     expect(await (await page.request.get('/api/me')).json()).toMatchObject({
       role,
       status: 'ACTIVE',
@@ -188,7 +188,7 @@ test('PROFILE-01 updates contact email and preserves approved account identity',
   await expect(identity.locator('i')).toHaveText(account.name.split(' ').at(-1)![0])
   await identity.click()
   await expect(page).toHaveURL(/\/profile$/)
-  await expect(page.getByRole('navigation')).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Điều hướng chính' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Hồ sơ cá nhân' })).toBeVisible()
   const card = page.getByLabel('Thông tin tài khoản')
   await expect(card).toContainText(account.code)
@@ -244,7 +244,7 @@ test('PROFILE-01 changes password directly on the profile page and renders instr
   await login(page, account.email, changedPassword)
   await expect(page).toHaveURL(/\/dashboard$/)
   await teacher.goto('/profile')
-  await expect(teacher.getByRole('navigation')).toBeVisible()
+  await expect(teacher.getByRole('navigation', { name: 'Điều hướng chính' })).toBeVisible()
   await expect(teacher.getByLabel('Thông tin tài khoản')).toContainText('Giảng viên')
   await expect(teacher.getByLabel('Thông tin tài khoản')).toContainText('Mã giảng viên')
 })
