@@ -99,7 +99,7 @@ test('C07 C17 C27 ngân hàng đề dài', async ({ page }) => {
   const row = page.locator('tbody tr')
   await expect(row).toBeVisible()
   await expect(row.locator('td:last-child svg')).toBeInViewport({ ratio: 1 })
-  await expect(row.getByText('Chưa có lượt nộp')).toBeVisible()
+  await expect(row.getByText('Chưa đủ dữ liệu')).toBeVisible()
   await page.setViewportSize({ width: 390, height: 844 })
   const link = row.getByRole('link')
   await expect(link).toHaveAccessibleName(/Tổng hai số nguyên rất dài/)
@@ -107,6 +107,20 @@ test('C07 C17 C27 ngân hàng đề dài', async ({ page }) => {
   await row.getByRole('button', { name: 'Xem đủ tên đề' }).click()
   expect(await link.evaluate((e) => e.clientHeight)).toBeGreaterThan(height)
   await expect(page).toHaveURL(/problems$/)
+})
+test('F13 tỷ lệ AC chưa công bố không phủ nhận lượt giải và không nhầm với 0%', async ({ page }) => {
+  const problems = [
+    { ...problem, title: 'Một lượt đúng', solved: 'Đã giải' },
+    { ...problem, id: 8, slug: 'none', title: 'Năm lượt sai', solved: 'Đã thử', rate: 0 },
+    { ...problem, id: 9, slug: 'some', title: 'Ba lượt đúng', solved: 'Đã giải', rate: 60 },
+  ]
+  await account(page, 'student', { ...data, problems })
+  await page.goto('/problems')
+  const rows = page.locator('tbody tr')
+  await expect(rows.filter({ hasText: 'Một lượt đúng' })).toContainText('Đã giải')
+  await expect(rows.filter({ hasText: 'Một lượt đúng' })).toContainText('Chưa đủ dữ liệu')
+  await expect(rows.filter({ hasText: 'Năm lượt sai' }).getByText('0%', { exact: true })).toBeVisible()
+  await expect(rows.filter({ hasText: 'Ba lượt đúng' })).toContainText('60%')
 })
 for (const role of ['instructor', 'student']) {
   test('C10 C29 việc tiếp theo ' + role, async ({ page }) => {

@@ -109,7 +109,7 @@ export function Problems() {
           <Badge value={p.difficulty} />,
           p.tags,
           <span className="row between">
-            {p.rate == null ? <span className="muted">Chưa có lượt nộp</span> : p.rate + '%'}
+            {p.rate == null ? <span className="muted">Chưa đủ dữ liệu</span> : p.rate + '%'}
             <ChevronRight aria-hidden="true" />
           </span>,
         ]}
