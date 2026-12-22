@@ -56,3 +56,19 @@ button.problemVisibility {
     font-size: 12px;
   }
 }
+
+.statementTemplates {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 13px;
+}
+
+.statementTemplates a {
+  padding-block: 8px;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

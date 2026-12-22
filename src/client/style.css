@@ -567,6 +567,21 @@ header > button:hover {
   font-size: 13px;
   transition: background 0.18s ease;
 }
+.identity > div {
+  min-width: 0;
+}
+.identity span {
+  display: block;
+  max-width: 18ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.identity small {
+  white-space: nowrap;
+  display: block;
+  font-size: 12px;
+}
 .identity:hover {
   background: var(--soft);
   text-decoration: none;
@@ -1039,6 +1054,11 @@ article ol {
   }
   header {
     padding: 0 12px;
+  }
+  .identity {
+    flex-shrink: 0;
+    gap: 5px;
+    padding-inline: 6px 0;
   }
   .crumb > span:not(:nth-last-child(2)),
   .crumb > span > svg,

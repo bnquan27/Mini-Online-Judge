@@ -9,6 +9,7 @@ const sections = ['Thông tin', 'Nội dung', 'Test case', 'Mã mẫu']
 
 export function ProblemNav() {
   const [active, select] = useState(0)
+  const requested = useRef<number | null>(null)
   const rail = useRef<HTMLElement>(null)
   useEffect(() => {
     const panels = sections.map((_, i) => document.getElementById('s' + i)!)
@@ -19,7 +20,10 @@ export function ProblemNav() {
       panels.forEach((panel, i) => {
         if (panel.getBoundingClientRect().top <= edge) current = i
       })
-      select(bottom && window.scrollY > 0 ? panels.length - 1 : current)
+      const target = requested.current
+      if (target !== null && panels[target].getBoundingClientRect().bottom <= edge) requested.current = null
+      if (!bottom && window.scrollY === 0) requested.current = null
+      select(bottom && window.scrollY > 0 ? requested.current ?? panels.length - 1 : current)
     }
     const observer = new ResizeObserver(measure)
     panels.forEach((panel) => observer.observe(panel))
@@ -35,7 +39,16 @@ export function ProblemNav() {
   return (
     <nav className="problemNav stickyNav" ref={rail} aria-label="Các phần của đề">
       {sections.map((name, i) => (
-        <a key={name} href={'#s' + i} aria-current={active === i ? 'location' : undefined}>
+        <a
+          key={name}
+          href={'#s' + i}
+          aria-current={active === i ? 'location' : undefined}
+          onClick={(event) => {
+            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+            requested.current = i
+            select(i)
+          }}
+        >
           {name}
         </a>
       ))}
@@ -85,6 +98,12 @@ export function StatementImport({ problem, apply }: { problem: Problem; apply: (
         {busy ? 'Đang đọc…' : 'Chọn tệp đề'}
       </button>
       <small>hoặc kéo thả .md, .markdown, .txt, .docx vào đây</small>
+      <div className="statementTemplates">
+        <span>Tải mẫu đề</span>
+        <a href="/templates/mau-de-bai.docx" download aria-label="Tải mẫu Word">Word</a>
+        <a href="/templates/mau-de-bai.md" download aria-label="Tải mẫu Markdown">Markdown</a>
+        <a href="/templates/mau-de-bai.txt" download aria-label="Tải mẫu TXT">TXT</a>
+      </div>
       {error && <p role="alert">{error}</p>}
       {draft && (
         <Modal title="Xem trước nội dung nhập" close={() => preview(undefined)}>

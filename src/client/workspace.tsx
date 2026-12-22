@@ -166,9 +166,23 @@ function Results({ j }: { j: Detail }) {
     </div>
   )
 }
+function canOpenProblem(
+  p: Problem,
+  userId: number,
+  admin: boolean,
+  aid: number | undefined,
+  a: Assignment | undefined,
+) {
+  if (p.status === 'ARCHIVED') return false
+  if (aid === undefined)
+    return admin ? p.ownerId === userId : p.status === 'PUBLIC' && p.practiceAllowed === true
+  return a?.id === aid && a.status === 'ASSIGNED' && a.open <= Date.now() &&
+    a.items.some((item) => item.pid === p.id) && (phase(a) !== 'Đã đóng' || a.review)
+}
+
 function DetailView({ id, toggle }: { id: number; toggle: ReactNode }) {
   const { job: j, failure } = useJob(id),
-    { base, admin, user } = useApp(),
+    { base, admin, user, problems, assignments } = useApp(),
     nav = useNavigate()
   if (!j)
     return (
@@ -177,6 +191,8 @@ function DetailView({ id, toggle }: { id: number; toggle: ReactNode }) {
         <Link to={base + '/submissions'}>Về lịch sử</Link>
       </div>
     )
+  const problem = problems.find((p) => p.id === j.pid)
+  const assignment = assignments.find((a) => a.id === j.aid)
   const path = (j.aid ? '/assignments/' + j.aid : '') + '/problems/' + j.pid
   return (
     <div className="detail">
@@ -206,7 +222,8 @@ function DetailView({ id, toggle }: { id: number; toggle: ReactNode }) {
               <Copy />
               Sao chép
             </button>
-            {(!admin || j.uid === user.id) && (
+            {(!admin || j.uid === user.id) && problem &&
+              canOpenProblem(problem, user.id, admin, j.aid ?? undefined, assignment) && (
               <button
                 onClick={async () => {
                   if (await confirmAction('Thay bản nháp bằng mã đã nộp?'))
@@ -227,20 +244,11 @@ function DetailView({ id, toggle }: { id: number; toggle: ReactNode }) {
 }
 export default function Workspace({ toggle }: { toggle: ReactNode }) {
   const { pid, aid, sid } = useParams(),
-    { problems, assignments, admin } = useApp()
+    { problems, assignments, admin, user } = useApp()
   if (sid) return <DetailView id={+sid} toggle={toggle} />
   const p = problems.find((p) => p.id === Number(pid)),
     a = assignments.find((a) => a.id === Number(aid))
-  if (
-    !p ||
-    p.status === 'ARCHIVED' ||
-    (aid
-      ? !a?.items.some((i) => i.pid === p.id) ||
-        a.status !== 'ASSIGNED' ||
-        a.open > Date.now() ||
-        (phase(a) === 'Đã đóng' && !a.review)
-      : !admin && p.status !== 'PUBLIC')
-  )
+  if (!p || !canOpenProblem(p, user.id, admin, aid === undefined ? undefined : Number(aid), a))
     return <Missing />
   const required = a?.items.find((i) => i.pid === p.id)?.language
   const languages = required ? [required] : p.languages
@@ -608,6 +616,7 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
       </div>
     </section>
   )
+  if (closed && !a?.review) return <Missing />
   return (
     <>
       <header>

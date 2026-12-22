@@ -16,7 +16,7 @@ export type { ClassSummary }
 export type Data = {
   attemptsUsed: ClassData['attemptsUsed']
   classroom?: ClassData['classroom']
-  classes?: Pick<ClassSummary, 'id' | 'name' | 'code' | 'status'>[]
+  classes?: (Pick<ClassSummary, 'id' | 'name' | 'code' | 'status'> & { ownerId?: number })[]
   invitationCount?: number
   requestCount?: number
   offline: boolean
@@ -199,7 +199,7 @@ export function Grid<T>({
   render: (v: T) => ReactNode[]
   search?: (v: T) => string
   searchId?: (v: T) => number
-  filters?: Record<string, (v: T) => string>
+  filters?: Record<string, (v: T) => string | string[]>
   filterLabels?: Record<string, (value: string) => string>
   action?: (v: T) => void
   empty?: string
@@ -230,11 +230,17 @@ export function Grid<T>({
   const termToMatch = debounced.trim().toLowerCase()
   const id = searchId && /^#?(\d+)$/.exec(termToMatch)?.[1]
   const options = Object.entries(filters).map(([k, f]) => {
-    const values = new Set(items.map(f).filter(Boolean))
+    const values = new Set(items.flatMap(f).filter(Boolean))
     const selected = params.get(k) || ''
     return { k, f, values, value: values.has(selected) ? selected : '' }
   })
-  const filtered = items.filter((x) => options.every(({ f, value }) => !value || value === f(x)))
+  const filtered = items.filter((x) =>
+    options.every(({ f, value }) => {
+      if (!value) return true
+      const field = f(x)
+      return Array.isArray(field) ? field.includes(value) : field === value
+    }),
+  )
   const byId = id && searchId && (termToMatch.startsWith('#') || filtered.some((x) => searchId(x) === Number(id)))
   const rows = filtered.filter((x) =>
     byId && searchId

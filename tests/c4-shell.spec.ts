@@ -72,6 +72,7 @@ const problem = {
   difficulty: 'Dễ',
   tags: 'Toán học, Mảng, Lập trình động '.repeat(4),
   status: 'PUBLIC',
+  practiceAllowed: true,
   languages: ['cpp', 'py', 'java', 'js', 'ts', 'rust'],
   solved: 'Chưa thử',
 }
@@ -126,7 +127,7 @@ for (const role of ['instructor', 'student']) {
   test('C10 C29 việc tiếp theo ' + role, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await account(page, role, data)
-    await page.route('**/api/classes', (r) => r.fulfill({ json: [classroom] }))
+    await page.route('**/api/classes', (r) => r.fulfill({ json: [{ ...classroom, requestedCount: 1 }] }))
     await page.route('**/api/classes/21', (r) => r.fulfill({ json: { ...data, classroom } }))
     await page.route('**/api/classes/21/members?*', (r) =>
       r.fulfill({ json: { items: [], total: 1, page: 1, pageSize: 20 } }),
@@ -235,7 +236,7 @@ test('C28 thử lại sau lỗi kết nối', async ({ page }) => {
 })
 
 test('C10 chỉ lớp có yêu cầu mới có lối duyệt', async ({ page }) => {
-  const classes = [classroom, { ...classroom, id: 22, name: 'Lớp hai' }]
+  const classes = [{ ...classroom, requestedCount: 0 }, { ...classroom, id: 22, name: 'Lớp hai', requestedCount: 1 }]
   await account(page, 'instructor', { ...data, classes })
   await page.route('**/api/classes', (r) => r.fulfill({ json: classes }))
   await page.route('**/api/classes/*/members?*', (r) =>

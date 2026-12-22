@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import './catalog.css'
 import type { ClassGradeRow } from '../shared/classes'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
@@ -57,8 +58,20 @@ function ProblemTitle({ id, title, to }: { id: number; title: string; to: string
   )
 }
 export function Problems() {
-  const { admin, problems, user } = useApp(),
+  const { admin, problems, user, classes } = useApp(),
     nav = useNavigate()
+  const classNames = new Map(
+    (classes ?? [])
+      .filter((c) => c.status === 'ACTIVE' && (!admin || c.ownerId == null || c.ownerId === user.id))
+      .map((c) => [String(c.id), c.code + ' · ' + c.name]),
+  )
+  const items = problems
+    .filter((p) => admin ? p.ownerId === user.id : p.status === 'PUBLIC' && p.practiceAllowed === true)
+    .map((p) => ({
+      ...p,
+      author: p.authorName || (admin ? user.name : 'Chưa có thông tin'),
+      sources: (p.classIds ?? []).map(String).filter((id) => classNames.has(id)),
+    }))
   const url = (problem: (typeof problems)[number]) =>
     admin && problem.ownerId === user.id
       ? '/teacher/problems/' + problem.id + '/edit'
@@ -82,12 +95,18 @@ export function Problems() {
       </Heading>
       <Grid
         className="problemGrid"
-        items={problems.filter((p) => admin || p.status === 'PUBLIC')}
+        items={items}
         columns={['Trạng thái', 'Tên đề', 'Độ khó', 'Chủ đề', 'Tỷ lệ AC']}
-        search={(p) => p.title + p.slug + p.tags}
+        search={(p) => [p.title, p.slug, p.tags, p.author, ...p.sources.map((id) => classNames.get(id))].join(' ')}
         filters={{
           'Độ khó': (p) => p.difficulty,
           'Trạng thái': (p) => (admin ? p.status : p.solved!),
+          'Lớp': (p) => p.sources.length ? p.sources : ['none'],
+          'Tác giả': (p) => p.author,
+        }}
+        filterLabels={{
+          'Lớp': (id) => classNames.get(id) ?? 'Chưa gán',
+          'Tác giả': (name) => name,
         }}
         action={(p) => nav(url(p))}
         render={(p) => [
@@ -105,7 +124,11 @@ export function Problems() {
               {p.solved}
             </span>
           ),
-          <ProblemTitle key={p.id} id={p.id} title={p.title} to={url(p)} />,
+          <>
+            <ProblemTitle key={p.id} id={p.id} title={p.title} to={url(p)} />
+            <small className="problemMeta">Tác giả: {p.author}</small>
+            <small className="problemMeta">Lớp: {p.sources.map((id) => classNames.get(id)).join(', ') || 'Chưa gán'}</small>
+          </>,
           <Badge value={p.difficulty} />,
           p.tags,
           <span className="row between">
