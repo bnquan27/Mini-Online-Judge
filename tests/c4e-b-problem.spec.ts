@@ -69,6 +69,7 @@ test('F03 F10 xem trước, giữ nội dung cũ và nhập đúng cặp', async
       buffer: Buffer.from(ext === 'in' ? '3 4' : '7'),
     })),
   )
+  await dialog.getByRole('button', { name: 'Áp dụng' }).click()
   await expect(page.getByRole('textbox', { name: 'Input', exact: true })).toHaveValue('3 4')
   await expect(page.getByRole('textbox', { name: 'Output', exact: true })).toHaveValue('7')
 })
@@ -145,6 +146,8 @@ test('F10 không thêm quá 100 test kể cả test sẵn có', async ({ page })
   const picker = page.locator('input[type=file][multiple]')
   await picker.setInputFiles(files)
   await expect(page.getByText('Mỗi đề có tối đa 100 test.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Áp dụng' })).toBeDisabled()
+  await page.keyboard.press('Escape')
   await expect(page.getByRole('textbox', { name: 'Input', exact: true })).toHaveCount(1)
   await expect(picker).toHaveValue('')
 })

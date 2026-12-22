@@ -9,7 +9,7 @@ import { useDirty } from './dirty'
 import { confirmAction, notify } from './dialogs'
 import { ProblemNav, StatementImport } from './problem-tools'
 import './catalog.css'
-import { readTests } from './imports'
+import { CaseTransfer } from './case-transfer'
 export { useDirty }
 export function Students() {
   return <Navigate to="/teacher/classes" replace />
@@ -27,8 +27,7 @@ export function ProblemForm() {
   const [p, set] = useState(original),
     [template, selectTemplate] = useState(original.languages[0]),
     [auto, slugify] = useState(!id),
-    drag = useRef(0),
-    testPicker = useRef<HTMLInputElement>(null)
+    drag = useRef(0)
   const { busy, run, error } = useAction()
   const initialPublic = original.status === 'PUBLIC' || (original.status === 'DRAFT' && original.publishPublic === true)
   const [isPublic, publish] = useState(initialPublic)
@@ -274,6 +273,7 @@ export function ProblemForm() {
             Chương trình đọc Input từ stdin và ghi Output ra stdout. Nếu dữ liệu là chuỗi rỗng, hãy xác nhận
             bên dưới ô tương ứng.
           </p>
+          <CaseTransfer tests={p.tests} slug={p.slug} disabled={busy} apply={(tests) => update({ tests })} />
           {p.tests.map((t, i) => {
             const edit = (patch: Partial<typeof t>) =>
               update({
@@ -383,31 +383,6 @@ export function ProblemForm() {
             <button onClick={() => update({ tests: p.tests.map((t) => ({ ...t, weight: 1 })) })}>
               Đặt tất cả về 1
             </button>
-            <button disabled={busy} onClick={() => testPicker.current?.click()}>
-              Nhập .in / .out
-            </button>
-            <input
-              ref={testPicker}
-              aria-label="Nhập .in / .out"
-              accept=".in,.out"
-              type="file"
-              hidden
-              multiple
-              onChange={(e) => {
-                const files = Array.from(e.target.files || [])
-                e.target.value = ''
-                if (!files.length) return
-                run(async () => {
-                  const tests = await readTests(files)
-                  if (p.tests.length + tests.length > 100) throw Error('Mỗi đề có tối đa 100 test.')
-                  set((current) => ({
-                    ...current,
-                    tests: [...current.tests, ...tests],
-                  }))
-                  notify('Đã thêm ' + tests.length + ' test.')
-                })
-              }}
-            />
           </div>
         </section>
         <section className="panel stack" id="s3">

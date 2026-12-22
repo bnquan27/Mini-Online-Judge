@@ -1,0 +1,43 @@
+.caseTransfer {
+  border: 1px dashed var(--line);
+  padding: 16px;
+  border-radius: 12px;
+}
+.caseTransfer a {
+  text-decoration: underline;
+  padding-block: 6px;
+}
+.dialog:has(.caseReview) {
+  width: min(800px, 94vw);
+}
+.caseReview,
+.caseTransfer {
+  overflow-wrap: anywhere;
+}
+.caseReview .row > *,
+.caseValues > *,
+.caseTransfer .row > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.caseValues {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 12px;
+}
+.caseValues pre,
+.caseErrors {
+  max-height: 12rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  padding: 10px;
+  background: var(--bg);
+  border-radius: 8px;
+}
+.caseActions {
+  position: sticky;
+  bottom: 0;
+  padding-block: 12px;
+  background: var(--bg);
+  justify-content: flex-end;
+}
