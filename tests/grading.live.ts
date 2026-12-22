@@ -327,9 +327,12 @@ test('DASH-01 và RANK-01 · Biên nhận trước hạn, xếp hạng ẩn danh
   })
 })
 test('RANK-01 · Luyện tập AC hai lần chỉ tính một đề và không cộng điểm lớp', async ({ page }) => {
-  const { student, aid } = await fixture(page)
+  const { student, aid, pid, path, a } = await fixture(page)
+  const { problems } = await (await teacher.get('/api/data')).json()
+  const problem = problems.find((p: { id: number }) => p.id === pid)
+  await post(teacher, 'problems', { ...problem, status: 'PUBLIC', classIds: [a.classId] })
   for (let i = 0; i < 2; i++) {
-    const { id } = await post(student, 'problems/1/submissions', {
+    const { id } = await post(student, path, {
       request: randomUUID(),
       language: 'py',
       source: correct,
