@@ -21,19 +21,27 @@ export function ProblemNav() {
         if (panel.getBoundingClientRect().top <= edge) current = i
       })
       const target = requested.current
-      if (target !== null && panels[target].getBoundingClientRect().bottom <= edge) requested.current = null
-      if (!bottom && window.scrollY === 0) requested.current = null
-      select(bottom && window.scrollY > 0 ? requested.current ?? panels.length - 1 : current)
+      if (target !== null) {
+        const rect = panels[target].getBoundingClientRect()
+        const anchor = parseFloat(getComputedStyle(panels[target]).scrollMarginTop)
+        if (rect.bottom <= edge || (!bottom && rect.top > Math.max(edge, anchor + 2)) || window.scrollY === 0)
+          requested.current = null
+      }
+      select(requested.current ?? (bottom && window.scrollY > 0 ? panels.length - 1 : current))
+    }
+    const resize = () => {
+      if (requested.current !== null) panels[requested.current].scrollIntoView()
+      measure()
     }
     const observer = new ResizeObserver(measure)
     panels.forEach((panel) => observer.observe(panel))
     window.addEventListener('scroll', measure, { passive: true })
-    window.addEventListener('resize', measure)
+    window.addEventListener('resize', resize)
     measure()
     return () => {
       observer.disconnect()
       window.removeEventListener('scroll', measure)
-      window.removeEventListener('resize', measure)
+      window.removeEventListener('resize', resize)
     }
   }, [])
   return (
