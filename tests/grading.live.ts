@@ -67,7 +67,10 @@ async function fixture(page: Page, settings: Partial<Assignment> = {}) {
     items: [{ pid, max: 5 }],
     ...settings,
   }
+  const startLate = a.due <= now
+  if (startLate) a.due = now + 3000
   const { id: aid } = await post(teacher, 'assignments', a)
+  if (startLate) await expect.poll(() => Date.now()).toBeGreaterThan(a.due)
   const path = 'problems/' + pid + '/submissions'
   const submit = (source: string, extra: object = {}) =>
     post(student, path, { source, aid, language: 'py', request: randomUUID(), ...extra })
