@@ -1,6 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import ExcelJS from 'exceljs'
+import { readCases, type Test } from '../src/client/test-cases'
 import { initialProblem, initialAssignment, type Assignment, type User, type Job } from '../src/shared/model'
 
 let teacher: APIRequestContext
@@ -93,6 +94,40 @@ async function result(client: APIRequestContext, id: number) {
     .toBe('DONE')
   return get()
 }
+test('F23–F29 · ZIP và Excel tải về giữ điểm, loại test và bảo vệ đáp án ẩn', async ({ page }) => {
+  const { student, pid, submit } = await fixture(page)
+  const tests: Test[] = []
+  for (const ext of ['zip', 'xlsx']) {
+    const name = 'mau-test-case.' + ext
+    const response = await teacher.get('/templates/' + name)
+    await expect(response).toBeOK()
+    const parsed = await readCases([new File([new Uint8Array(await response.body())], name)])
+    expect(parsed.errors).toEqual([])
+    const imported = parsed.rows.map(row => row.test)
+    expect(imported).toHaveLength(5)
+    if (ext === 'zip') tests.push(...imported)
+    else expect(imported).toEqual(tests)
+  }
+  const data = async (client: APIRequestContext) => {
+    const response = await client.get('/api/data')
+    await expect(response).toBeOK()
+    return (await response.json()).problems.find((p: { id: number }) => p.id === pid)
+  }
+  await post(teacher, 'problems', { ...await data(teacher), tests })
+  expect((await data(teacher)).tests).toEqual(tests)
+  expect((await data(student)).tests).toHaveLength(2)
+  for (const [source, verdict, score] of [
+    [correct, 'AC', 5],
+    ['a,b=map(int,input().split())\nprint(a+b if b==3 else 999)', 'WA', 2],
+    ['print(999)', 'WA', 0],
+  ] as const) {
+    const job = await result(student, (await submit(source)).id)
+    expect(job).toMatchObject({ verdict, score, total: 5 })
+    expect(job.results[4]).toEqual({ index: 5, hidden: true, verdict })
+    expect(JSON.stringify(job)).not.toContain('-100 -200')
+  }
+})
+
 test('F21 · giao riêng không mở luyện tập, duyệt lớp cấp quyền và rời lớp thu hồi quyền', async ({ page }) => {
   const { student, user, pid, path, a, submit } = await fixture(page)
   const read = async () => {

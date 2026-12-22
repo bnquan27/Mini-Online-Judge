@@ -10,7 +10,7 @@ import { Link, useNavigationType, useSearchParams } from 'react-router-dom'
 import { Search, ChevronLeft, ChevronRight, Inbox, Terminal, X } from 'lucide-react'
 import { cva } from 'class-variance-authority'
 import * as Dialog from '@radix-ui/react-dialog'
-import { labels, type User, type Problem, type Assignment, type Job } from '../shared/model'
+import { labels, requestByteLimit, type User, type Problem, type Assignment, type Job } from '../shared/model'
 import type { ClassData, ClassSummary } from '../shared/classes'
 export type { ClassSummary }
 export type Data = {
@@ -38,6 +38,9 @@ export type State = Data & {
 export const Context = createContext<State>(null!)
 export const useApp = () => useContext(Context)
 export async function api<T = unknown>(path: string, body?: unknown, method?: 'DELETE'): Promise<T> {
+  const json = JSON.stringify(body)
+  if (path === 'problems' && json && new Blob([json]).size > requestByteLimit)
+    throw Error('Dữ liệu đề vượt 16.000.000 byte. Hãy giảm kích thước hoặc số lượng test trước khi lưu.')
   let r: Response
   try {
     r = await fetch(
@@ -47,7 +50,7 @@ export async function api<T = unknown>(path: string, body?: unknown, method?: 'D
         : {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
+            body: json,
           },
     )
   } catch {

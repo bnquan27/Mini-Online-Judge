@@ -11,6 +11,7 @@ export type User = {
   temporary: boolean
   reason?: string
 }
+export const requestByteLimit = 16_000_000
 const text = z.string().max(65536),
   num = z.int().nonnegative(),
   flag = z.boolean()

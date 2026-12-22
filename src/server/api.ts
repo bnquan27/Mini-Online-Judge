@@ -8,7 +8,7 @@ import { randomBytes, createHash } from 'node:crypto'
 import { hash, verify } from 'argon2'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { problem, assignment, type User, type Job } from '../shared/model'
+import { problem, assignment, requestByteLimit, type User, type Job } from '../shared/model'
 import {
   catalog,
   check,
@@ -38,7 +38,7 @@ const submission = z.object({
   confirmLast: z.boolean().optional(),
 })
 export async function api(db: DB, origin = process.env.ORIGIN || 'http://localhost:5173') {
-  const app = Fastify({ bodyLimit: 16000000 })
+  const app = Fastify({ bodyLimit: requestByteLimit })
   await app.register(cookie)
   await app.register(rate, { global: false })
   const limited = { config: { rateLimit: { max: 15, timeWindow: 60000 } } }
