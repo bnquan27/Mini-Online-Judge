@@ -8,6 +8,7 @@ import { Statement } from './markdown'
 import { useDirty } from './dirty'
 import { confirmAction, notify } from './dialogs'
 import { ProblemNav, StatementImport } from './problem-tools'
+import './catalog.css'
 import { readTests } from './imports'
 export { useDirty }
 export function Students() {
@@ -19,7 +20,7 @@ export function reorder<T>(items: T[], from: number, to: number) {
   return list
 }
 export function ProblemForm() {
-  const { problems, refresh, user } = useApp(),
+  const { problems, refresh, user, classes } = useApp(),
     { id } = useParams(),
     nav = useNavigate()
   const original = problems.find((p) => p.id === Number(id)) || initialProblem
@@ -39,6 +40,10 @@ export function ProblemForm() {
   function update(fields: Partial<Problem>) {
     set((current) => ({ ...current, ...fields }))
   }
+  const available = (classes ?? []).filter(
+    (c) => c.status === 'ACTIVE' && (c.ownerId == null || c.ownerId === user.id),
+  )
+  const classIds = available.filter((c) => p.classIds?.includes(c.id)).map((c) => c.id)
   const sum = p.tests.reduce((s, t) => s + t.weight, 0)
   const language = p.languages.includes(template) ? template : p.languages[0]
   async function finish(message: string) {
@@ -61,6 +66,8 @@ export function ProblemForm() {
   }
   function save(status: Problem['status'], duplicate = false) {
     run(async () => {
+      if (status === 'PUBLIC' && !classIds.length)
+        throw Error('Hãy chọn ít nhất một lớp đang hoạt động để công khai đề.')
       if (duplicate) {
         if (!(await confirmAction('Tạo bản sao nháp của đề “' + p.title + '”?'))) return
       } else if (
@@ -71,6 +78,7 @@ export function ProblemForm() {
       await api('problems', {
         ...p,
         status,
+        classIds: duplicate ? [] : classIds,
         publishPublic: status === 'DRAFT' ? !duplicate && isPublic : undefined,
         ...(duplicate
           ? {
@@ -118,6 +126,31 @@ export function ProblemForm() {
               </button>
               <small>{isPublic ? 'Công khai khi xuất bản' : 'Riêng tư khi xuất bản'}</small>
             </div>
+          )}
+          {p.status !== 'ARCHIVED' && (
+            <fieldset className="problemClasses">
+              <legend>Lớp luyện tập</legend>
+              <small className="muted">
+                {isPublic
+                  ? 'Chỉ thành viên đang hoạt động của các lớp đã chọn được luyện tập sau khi xuất bản.'
+                  : 'Đề riêng tư chỉ hiện với bạn trong ngân hàng. Quyền làm bài được giao tính riêng.'}
+              </small>
+              <div className="row">
+                {available.map((c) => (
+                  <label key={c.id}>
+                    <input
+                      type="checkbox"
+                      checked={classIds.includes(c.id)}
+                      onChange={(e) =>
+                        update({ classIds: e.target.checked ? [...classIds, c.id] : classIds.filter((id) => id !== c.id) })
+                      }
+                    />
+                    {c.code} · {c.name}
+                  </label>
+                ))}
+                {!available.length && <Link to="/teacher/classes">Chưa có lớp đang hoạt động. Quản lý lớp</Link>}
+              </div>
+            </fieldset>
           )}
           <div className="pair">
             <label>

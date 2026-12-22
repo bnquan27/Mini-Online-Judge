@@ -183,11 +183,15 @@ function ImportInvitations({ path, close, reload }: Props) {
 
 export function ClassMembers() {
   const { classroom, refresh } = useApp()
-  const [params] = useSearchParams()
-  const [tab, setTab] = useState<keyof typeof tabs>(
-      params.get('status') === 'REQUESTED' ? 'REQUESTED' : 'ACTIVE',
-    ),
-    [query, search] = useState(''),
+  const [params, setParams] = useSearchParams()
+  const status = params.get('status')
+  const tab = status === 'REQUESTED' || status === 'INVITED' ? status : 'ACTIVE'
+  const counts = {
+    ACTIVE: classroom!.memberCount,
+    REQUESTED: classroom!.requestedCount ?? 0,
+    INVITED: classroom!.invitedCount ?? 0,
+  }
+  const [query, search] = useState(''),
     [page, setPage] = useState(1)
   const [dialog, show] = useState<'single' | 'excel'>()
   const [selected, select] = useState<number[]>([])
@@ -282,13 +286,15 @@ export function ClassMembers() {
             key={k}
             className={tab === k ? 'selected' : ''}
             aria-pressed={tab === k}
+            aria-label={tabs[k]}
+            aria-description={counts[k] + ' sinh viên'}
             onClick={() => {
-              setTab(k)
+              setParams({ status: k }, { replace: true })
               setPage(1)
               reset()
             }}
           >
-            {tabs[k]}
+            {tabs[k]} ({counts[k]})
           </button>
         ))}
       </div>

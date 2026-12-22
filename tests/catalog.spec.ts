@@ -74,6 +74,7 @@ async function seedProblem(page: Page, title: string, status: Problem['status'] 
     slug: 'catalog-' + randomUUID(),
     statement: '## Yêu cầu\nIn kết quả.',
     status,
+    classIds: status === 'PUBLIC' ? [classId] : [],
     tests: [
       { input: '1', expected: '2', sample: true, weight: 2 },
       { input: 'Dữ liệu ẩn', expected: 'Kết quả ẩn', sample: false, weight: 3 },
@@ -124,6 +125,7 @@ test('Đề mới · chỉ Python, không có lớp hoặc mã mẫu bắt buộ
     await page.getByRole('textbox', { name: 'Output' }).nth(i).fill('2')
   }
   await page.getByRole('switch', { name: 'Công khai' }).click()
+  await page.getByRole('checkbox', { name: /^LEGACY ·/ }).check()
   const saved = page.waitForResponse('**/api/problems')
   await page.getByRole('button', { name: 'Xuất bản', exact: true }).click()
   await confirmDialog(page)
@@ -242,6 +244,7 @@ test('TEST-01 · edit test cases and require positive weights before publishing'
   await weights.nth(0).fill('0')
   await weights.nth(1).fill('0')
   await page.getByRole('switch', { name: 'Công khai' }).click()
+  await page.getByRole('checkbox', { name: /^LEGACY ·/ }).check()
   const publish = page.getByRole('button', { name: 'Xuất bản', exact: true })
   await publish.click()
   await confirmDialog(page)

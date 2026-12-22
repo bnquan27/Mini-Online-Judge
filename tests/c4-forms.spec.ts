@@ -10,6 +10,7 @@ test.beforeEach(async ({ page }) => {
     title: 'LC ' + (1874 + i) + ' ' + 'x'.repeat(60),
     ownerId: user.id,
     status: 'PUBLIC',
+    classIds: [1],
     tests: [1, 2].map((weight) => ({ weight, input: '3', expected: '6', sample: weight === 1 })),
   }))
   const data = { classroom, classes: [classroom], problems, assignments: [], users: [], jobs: [], ranks: [] }

@@ -325,10 +325,10 @@ function App() {
               {toggle}
               <Link aria-label={'Hồ sơ của ' + u.name} className="identity" to="/profile">
                 <i>{u.name.trim().split(/\s+/).at(-1)?.[0] || '?'}</i>
-                <span>
-                  {u.name}
-                  <small>{u.code}</small>
-                </span>
+                <div>
+                  <span>{u.name} {u.code}</span>
+                  <small>{admin ? 'Giảng viên' : 'Sinh viên'}</small>
+                </div>
               </Link>
             </header>
           </>

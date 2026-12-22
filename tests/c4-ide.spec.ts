@@ -7,6 +7,7 @@ test.beforeEach(async ({ page }) => {
     id: 1,
     title: 'Tổng',
     status: 'PUBLIC',
+    practiceAllowed: true,
     languages: ['py'],
     py: 'print(1)',
     tests: [{ input: '1 2', expected: '3', sample: true, weight: 1 }],

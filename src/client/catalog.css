@@ -1,0 +1,30 @@
+.problemClasses {
+  min-width: 0;
+}
+.problemClasses legend {
+  font-weight: 600;
+}
+.problemClasses .row {
+  margin-top: 8px;
+  max-height: 14rem;
+  overflow: auto;
+}
+.problemClasses label {
+  overflow-wrap: anywhere;
+  padding: 6px;
+}
+.problemGrid .tools select {
+  min-width: 0;
+  max-width: 100%;
+}
+.problemGrid .problemMeta {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 767px) {
+  .problemGrid .tools select {
+    flex: 1 1 45%;
+  }
+}

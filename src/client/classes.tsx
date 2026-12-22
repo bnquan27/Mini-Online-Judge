@@ -18,22 +18,12 @@ import {
   type ClassSummary,
 } from './ui'
 
-function PendingClass({ classroom }: { classroom: ClassSummary }) {
-  const path = 'classes/' + classroom.id + '/members?status=REQUESTED'
-  const { value, error, retry } = useClassQuery<{ total: number }>(path + '&pageSize=1')
-  if (error) return <button onClick={retry}>Thử lại · {classroom.name}</button>
-  if (!value?.total) return null
-  return (
-    <Link to={'/teacher/' + path}>
-      Xem yêu cầu chờ duyệt · {classroom.name} ({value.total})
-    </Link>
-  )
-}
-
 export function ClassesPage({ dashboard = false }: { dashboard?: boolean }) {
   const { classes: list = [], admin, user, base, invitationCount, requestCount, assignments, now } = useApp()
   const query = useClassQuery<ClassSummary[]>(list.length ? 'classes' : '')
   const classes = query.value ?? []
+  const pending = admin ? classes.filter((c) => c.status === 'ACTIVE' && c.requestedCount) : []
+  const total = pending.reduce((sum, c) => sum + (c.requestedCount ?? 0), 0)
   const [search, setSearch] = useState('')
   const [archived, showArchived] = useState(false)
   const upcoming = assignments
@@ -72,19 +62,18 @@ export function ClassesPage({ dashboard = false }: { dashboard?: boolean }) {
         </Link>
       </Heading>
       <div className="stack">
+        {admin && (dashboard ? classes.length > 0 : total > 0) && (
+          <section className="panel stack nextWork">
+            <h2>Yêu cầu chờ duyệt · {total}</h2>
+            {pending.map((c) => (
+              <Link key={c.id} to={base + '/classes/' + c.id + '/members?status=REQUESTED'}>
+                Xem yêu cầu chờ duyệt · {c.name} ({c.requestedCount})
+              </Link>
+            ))}
+          </section>
+        )}
         {dashboard && classes.length > 0 && (
           <section className="panel stack nextWork">
-            {admin && (
-              <>
-                <h2>Yêu cầu chờ duyệt · {requestCount || 0}</h2>
-                {!!requestCount &&
-                  classes
-                    .filter((c) => c.status === 'ACTIVE')
-                    .map((c) => (
-                      <PendingClass key={c.id} classroom={c} />
-                    ))}
-              </>
-            )}
             {upcoming.length ? (
               <Link to={base + '/classes/' + upcoming[0].classId + '/assignments/' + upcoming[0].id}>
                 Hạn gần nhất · {date(upcoming[0].due)} · {upcoming[0].title}
@@ -309,6 +298,11 @@ export function ClassDetail() {
         {links.map(([slug, text]) => (
           <NavLink key={slug} end={!slug} to={slug ? base + '/' + slug : base}>
             {text}
+            {slug === 'members' && !!classroom.requestedCount && (
+              <b className="badge ml-2" aria-label={classroom.requestedCount + ' yêu cầu chờ duyệt'}>
+                {classroom.requestedCount}
+              </b>
+            )}
           </NavLink>
         ))}
       </nav>
