@@ -15,6 +15,7 @@ import {
   columns,
   data,
   deleteDraft,
+  requirePractice,
   saveAssignment,
   saveProblem,
   teacher,
@@ -226,7 +227,7 @@ export async function api(db: DB, origin = process.env.ORIGIN || 'http://localho
     if (j.aid) {
       check(a)
       await requireClassAccess(q, u, a.classId)
-    }
+    } else await requirePractice(q, u, j.pid)
     return { ...visible(j, a, teacher(u), true), classId: a?.classId ?? null }
   })
   for (const kind of ['RUN', 'SUBMIT']) {
@@ -272,7 +273,7 @@ export async function api(db: DB, origin = process.env.ORIGIN || 'http://localho
             check(a && item && a.status === 'ASSIGNED' && created >= a.open)
             check(!teacher(u))
             await requireOpenClass(run, u, a.classId)
-          } else check((teacher(u) && p.ownerId === u.id) || p.status === 'PUBLIC')
+          } else await requirePractice(run, u, p.id)
           if (prior) return { id: prior.id }
           check(count.n < 10, 'Quá nhiều lượt nộp.', 429)
           if (a) check(created < (a.end || a.due), 'Đã hết hạn. Mã của bạn vẫn được giữ.', 400)

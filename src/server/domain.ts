@@ -14,6 +14,7 @@ import {
 } from '../shared/model'
 import { check, requireInstructor, requireOpenClass, requireClassAccess } from './access'
 import type { ClassData, ClassGradeRow } from '../shared/classes'
+import { pendingCounts } from './classes'
 export { check } from './access'
 function standardProblem({ solution, ...p }: Problem & { solution?: Signature }): Problem {
   if (!solution) return p
@@ -52,8 +53,18 @@ function standardProblem({ solution, ...p }: Problem & { solution?: Signature })
 }
 export async function catalog(q: Query) {
   const problems = (
-    await q<{ id: number; data: Problem; owner_id: number }>(sql`select * from problems order by id`)
-  ).map(({ data, id, owner_id }) => {
+    await q<{
+      id: number
+      data: Problem
+      owner_id: number
+      author: string
+      rooms: number[]
+    }>(sql`
+      select p.id,p.data,p.owner_id,u.name author,
+        array(select pc.class_id from problem_classes pc join classes c on c.id=pc.class_id
+          where pc.problem_id=p.id and c.owner_id=p.owner_id order by pc.class_id) rooms
+      from problems p join users u on u.id=p.owner_id order by p.id`)
+  ).map(({ data, id, owner_id, author, rooms }) => {
     const p = standardProblem({ ...initialProblem, ...data, id })
     if (p.status !== 'DRAFT') {
       for (const t of p.tests) {
@@ -61,7 +72,7 @@ export async function catalog(q: Query) {
         if (t.expected === '') t.emptyOutput = true
       }
     }
-    return { ...p, ownerId: owner_id }
+    return { ...p, ownerId: owner_id, authorName: author, classIds: rooms }
   })
   const assignments = (
     await q<{ id: number; data: Assignment; class_id: number }>(
@@ -75,6 +86,16 @@ export async function saveProblem(q: Query, user: User, p: Problem) {
   const { problems, assignments } = await catalog(q)
   const old = problems.find((x) => x.id === p.id)
   check(!p.id || old?.ownerId === user.id)
+  const { classIds = [], ...content } = p
+  check(p.status !== 'PUBLIC' || classIds.length, 'Chọn ít nhất một lớp để công khai đề bài.', 400)
+  if (classIds.length) {
+    const owned = await q(sql`select id from classes where owner_id=${user.id} and status='ACTIVE'
+      and id in (${sql.join(
+        classIds.map((id) => sql`${id}`),
+        sql`,`,
+      )}) order by id for share`)
+    check(owned.length === classIds.length, 'Chỉ được chọn lớp đang hoạt động do bạn quản lý.')
+  }
   if (old)
     check(
       !assignments.some(
@@ -90,7 +111,7 @@ export async function saveProblem(q: Query, user: User, p: Problem) {
     if (t.expected !== '') delete t.emptyOutput
   }
   if (p.status !== 'DRAFT') {
-    delete p.publishPublic
+    delete content.publishPublic
     check(
       p.statement.trim() &&
         p.tests.some((t) => t.sample) &&
@@ -126,16 +147,22 @@ export async function saveProblem(q: Query, user: User, p: Problem) {
       for (const k of ['tests', 'time', 'memory', 'languages', 'exact'] as const)
         check(equal(p[k], old[k]), 'Đề đã có bài tính điểm. Hãy nhân bản để đổi cấu hình chấm.', 400)
     }
-    return (
-      await q(sql`update problems set slug=${p.slug},data=${JSON.stringify(p)} where id=${p.id} returning id`)
-    )[0]
+  } else {
+    check(p.status !== 'ARCHIVED')
   }
-  check(p.status !== 'ARCHIVED')
-  return (
-    await q(
-      sql`insert into problems(slug,data,owner_id) values(${p.slug},${JSON.stringify(p)},${user.id}) returning id`,
-    )
-  )[0]
+  const [saved] = await q<{ id: number }>(
+    old
+      ? sql`update problems set slug=${p.slug},data=${JSON.stringify(content)} where id=${p.id} returning id`
+      : sql`insert into problems(slug,data,owner_id) values(${p.slug},${JSON.stringify(content)},${user.id}) returning id`,
+  )
+  if (old) await q(sql`delete from problem_classes where problem_id=${saved.id}`)
+  if (classIds.length)
+    await q(sql`insert into problem_classes(problem_id,class_id) values
+    ${sql.join(
+      classIds.map((id) => sql`(${saved.id},${id})`),
+      sql`,`,
+    )}`)
+  return saved
 }
 export async function deleteDraft(q: Query, user: User, resource: 'problems' | 'assignments', id: number) {
   requireInstructor(user)
@@ -233,6 +260,27 @@ export async function saveAssignment(q: Query, user: User, a: Assignment) {
   )[0]
 }
 export const teacher = (u: User) => u.role === 'instructor'
+export async function requirePractice(q: Query, u: User, pid: number) {
+  if (teacher(u)) {
+    check(
+      (
+        await q(
+          sql`select id from problems where id=${pid} and owner_id=${u.id} and data->>'status'<>'ARCHIVED'`,
+        )
+      ).length,
+    )
+    return
+  }
+  check(
+    (
+      await q(sql`select m.student_id from problems p join problem_classes pc on pc.problem_id=p.id
+    join classes c on c.id=pc.class_id and c.owner_id=p.owner_id
+    join class_members m on m.class_id=c.id
+    where p.id=${pid} and p.data->>'status'='PUBLIC' and c.status='ACTIVE'
+      and m.student_id=${u.id} and m.status='ACTIVE' limit 1 for share of c,m`)
+    ).length,
+  )
+}
 export const canSee = (a: Assignment) =>
   a.status === 'ASSIGNED' && Date.now() >= a.open && (a.review || Date.now() < (a.end || a.due))
 export function visible(j: Job, a: Assignment | undefined, admin: boolean, detail = false) {
@@ -280,9 +328,11 @@ export async function getClassData(q: Query, u: User, classId: number) {
   const [summary] = await q<{
     instructorName: string
     memberCount: number
-  }>(sql`select name as "instructorName",
+    requestedCount?: number
+    invitedCount?: number
+  }>(sql`select u.name as "instructorName",
     (select count(*)::int from class_members m join users s on s.id=m.student_id where m.class_id=${classId} and m.status='ACTIVE' and s.status='ACTIVE') as "memberCount"
-    from users where id=${room.ownerId}`)
+    ${pendingCounts(u)} from users u join classes c on c.owner_id=u.id where c.id=${classId}`)
   const classroom = { ...room, ...summary }
   const scoped = await data(q, u, classId)
   const ids = new Set(scoped.assignments.flatMap((a) => a.items.map((i) => i.pid)))
@@ -331,6 +381,13 @@ export async function data(q: Query, u: User, classId?: number) {
   )
   const catalogData = await catalog(q)
   const problems = catalogData.problems
+  const activeRooms = new Set(classes.filter((c) => c.status === 'ACTIVE').map((c) => c.id))
+  const practiceRooms = new Map(problems.map((p) => [p.id, p.classIds.filter((id) => activeRooms.has(id))]))
+  const bank = new Set(
+    problems
+      .filter((p) => (admin ? p.ownerId === u.id : p.status === 'PUBLIC' && practiceRooms.get(p.id)?.length))
+      .map((p) => p.id),
+  )
   const assignments = catalogData.assignments.filter(
     (a) => classes.some((c) => c.id === a.classId) && (admin || a.status !== 'DRAFT'),
   )
@@ -346,7 +403,7 @@ export async function data(q: Query, u: User, classId?: number) {
   const jobs: ReturnType<typeof visible>[] = []
   for (const j of all) {
     if (j.aid === null) {
-      if (!classId && j.uid === u.id) jobs.push(visible(j, undefined, admin))
+      if (!classId && j.uid === u.id && bank.has(j.pid)) jobs.push(visible(j, undefined, admin))
       continue
     }
     const assignment = byId.get(j.aid)
@@ -361,7 +418,8 @@ export async function data(q: Query, u: User, classId?: number) {
     (j) =>
       !j.aid &&
       users.some((v) => v.id === j.uid) &&
-      problems.some((p) => p.id === j.pid && p.status === 'PUBLIC'),
+      problems.some((p) => p.id === j.pid && p.status === 'PUBLIC') &&
+      roster.some((m) => m.student_id === j.uid && practiceRooms.get(j.pid)?.includes(m.class_id)),
   )
   const aliases = await q<{ id: number; salt: string }>(
     sql`select id,alias_seed::text as salt from users where role='student'`,
@@ -436,16 +494,20 @@ export async function data(q: Query, u: User, classId?: number) {
     problems: problems
       .filter(
         (p) =>
-          (admin && p.ownerId === u.id) ||
-          p.status === 'PUBLIC' ||
-          (p.status === 'PRIVATE' &&
-            assignments.some((a) => canSee(a) && a.items.some((i) => i.pid === p.id))),
+          bank.has(p.id) ||
+          (!admin &&
+            (p.status === 'PUBLIC' || p.status === 'PRIVATE') &&
+            assignments.some(
+              (a) => activeRooms.has(a.classId) && canSee(a) && a.items.some((i) => i.pid === p.id),
+            )),
       )
       .map((p) => {
         const list = practice.filter((j) => j.pid === p.id && j.score != null)
         const mine = list.filter((j) => j.uid === u.id)
         return {
           ...p,
+          classIds: admin ? p.classIds : p.status === 'PUBLIC' ? practiceRooms.get(p.id) : [],
+          practiceAllowed: bank.has(p.id) && p.status !== 'ARCHIVED',
           tests: admin && p.ownerId === u.id ? p.tests : p.tests.filter((t) => t.sample),
           rate:
             list.length >= 5

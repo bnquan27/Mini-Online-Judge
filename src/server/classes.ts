@@ -59,8 +59,16 @@ export const summary = sql`c.id,c.code,c.name,c.description,c.semester,c.visibil
   where cm.class_id=c.id and cm.status='ACTIVE' and s.status='ACTIVE') as "memberCount",
  m.status as "membershipStatus"`
 
+export function pendingCounts(user: User) {
+  return user.role === 'instructor'
+    ? sql`,
+    (select count(*)::int from class_members where class_id=c.id and status='REQUESTED') as "requestedCount",
+    (select count(*)::int from class_members where class_id=c.id and status='INVITED') as "invitedCount"`
+    : sql``
+}
+
 export async function listClasses(q: Query, user: User) {
-  return q<ClassSummary>(sql`select ${summary} from classes c join users u on c.owner_id=u.id
+  return q<ClassSummary>(sql`select ${summary}${pendingCounts(user)} from classes c join users u on c.owner_id=u.id
  left join class_members m on m.class_id=c.id and m.student_id=${user.id}
  where ${user.role === 'instructor' ? sql`c.owner_id=${user.id}` : sql`m.status='ACTIVE'`} order by c.updated_at desc,c.id desc`)
 }

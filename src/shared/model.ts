@@ -20,6 +20,10 @@ export const problem = z.object({
   title: z.string().trim().min(1).max(180),
   status: z.enum(['DRAFT', 'PUBLIC', 'PRIVATE', 'ARCHIVED']),
   publishPublic: z.boolean().optional(),
+  classIds: z
+    .array(z.int().positive())
+    .refine((ids) => new Set(ids).size === ids.length)
+    .optional(),
   difficulty: z.enum(['Dễ', 'Trung bình', 'Khó']),
   tags: text,
   statement: text,
@@ -56,6 +60,8 @@ export const problem = z.object({
 })
 export type Problem = z.infer<typeof problem> & {
   ownerId?: number
+  authorName?: string
+  practiceAllowed?: boolean
   solved?: string
   rate?: number
 }

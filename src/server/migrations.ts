@@ -10,7 +10,8 @@ export async function migrate(q: Query, seed: (q: Query) => Promise<void>) {
   const [last] = await q<{ version: number }>(
     sql`select version from schema_migrations order by version desc limit 1`,
   )
-  if (last?.version === 2) return
+  if (last?.version === 3) return
+  if (last?.version === 2) return addProblemClasses(q, false)
   if (last && last.version !== 1) throw new Error('Phiên bản dữ liệu không tương thích')
   const [existing] = await q<{ count: number }>(
     sql`select count(*)::int from information_schema.tables where table_schema=current_schema() and table_name in ('users','sessions','problems','assignments','submissions')`,
@@ -32,4 +33,22 @@ export async function migrate(q: Query, seed: (q: Query) => Promise<void>) {
   const script = readFileSync('drizzle/0002_classes.sql', 'utf8')
   for (const statement of script.split(/^-- statement\s*$/m)) await q(sql.raw(statement))
   await q(sql`insert into schema_migrations(version) values(2)`)
+  await addProblemClasses(q, fresh)
+}
+
+async function addProblemClasses(q: Query, fresh: boolean) {
+  await q(sql`create table problem_classes (
+    problem_id int references problems on delete cascade,
+    class_id int references classes,
+    primary key(problem_id,class_id))`)
+  await q(sql`create index class_problems on problem_classes(class_id,problem_id)`)
+  if (fresh) {
+    await q(sql`insert into problem_classes(problem_id,class_id)
+      select p.id,c.id from problems p join classes c on c.owner_id=p.owner_id
+      where c.code='LEGACY' and p.data->>'status'='PUBLIC'`)
+  } else {
+    await q(sql`update problems set data=jsonb_set(data,'{status}','"PRIVATE"'::jsonb)
+      where data->>'status'='PUBLIC'`)
+  }
+  await q(sql`insert into schema_migrations(version) values(3)`)
 }

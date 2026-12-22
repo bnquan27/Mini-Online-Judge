@@ -54,6 +54,8 @@ export type ClassMembership = {
 export type ClassSummary = Omit<Classroom, 'ownerId' | 'createdAt' | 'updatedAt'> & {
   instructorName: string
   memberCount: number
+  requestedCount?: number
+  invitedCount?: number
   membershipStatus: MembershipStatus | null
 }
 export const classFilters = z.object({
@@ -67,10 +69,15 @@ export type ClassSearchResult = Pick<ClassFilters, 'page' | 'pageSize'> & {
   items: ClassSummary[]
   total: number
 }
-export type ClassMemberView = ClassMembership & { code: string; name: string; email: string }
+export type ClassMemberView = ClassMembership & {
+  code: string
+  name: string
+  email: string
+}
 export type StudentIdentifier = { email: string; code?: string } | { code: string; email?: string }
 export type ClassData = {
-  classroom: Classroom & { instructorName: string; memberCount: number }
+  classroom: Classroom &
+    Pick<ClassSummary, 'instructorName' | 'memberCount' | 'requestedCount' | 'invitedCount'>
   assignments: Assignment[]
   problems: Problem[]
   users: User[]
