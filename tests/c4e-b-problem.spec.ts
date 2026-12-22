@@ -100,7 +100,7 @@ test('F05 F08 xác nhận nhân bản và chỉ xóa nháp', async ({ page }) =>
   let deletes = 0
   await page.route('**/api/problems', (route) => {
     const saved = route.request().postDataJSON()
-    expect(saved).toMatchObject({ id: 0, status: 'DRAFT', title: 'Tổng số 1 (bản sao)' })
+    expect(saved).toMatchObject({ id: 0, status: 'DRAFT', publishPublic: false, title: 'Tổng số 1 (bản sao)' })
     expect(saved.slug).toMatch(/^tong-1-\d+$/)
     copies++
     return route.fulfill({ json: { id: 3 } })

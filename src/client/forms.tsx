@@ -29,9 +29,10 @@ export function ProblemForm() {
     drag = useRef(0),
     testPicker = useRef<HTMLInputElement>(null)
   const { busy, run, error } = useAction()
-  const [isPublic, publish] = useState(original.status === 'PUBLIC')
+  const initialPublic = original.status === 'PUBLIC' || (original.status === 'DRAFT' && original.publishPublic === true)
+  const [isPublic, publish] = useState(initialPublic)
   const leave = useDirty(
-    isPublic !== (original.status === 'PUBLIC') ||
+    isPublic !== initialPublic ||
       (p !== original && JSON.stringify(p) !== JSON.stringify(original)),
   )
   if (id && (!original.id || original.ownerId !== user.id)) return <Missing />
@@ -70,6 +71,7 @@ export function ProblemForm() {
       await api('problems', {
         ...p,
         status,
+        publishPublic: status === 'DRAFT' ? !duplicate && isPublic : undefined,
         ...(duplicate
           ? {
               id: 0,
