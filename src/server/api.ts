@@ -8,7 +8,8 @@ import { randomBytes, createHash } from 'node:crypto'
 import { hash, verify } from 'argon2'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { problem, assignment, requestByteLimit, type User, type Job } from '../shared/model'
+import { problem, assignment, closesAt, requestByteLimit, type User, type Job } from '../shared/model'
+import { changeWindow, windowAction } from './window'
 import {
   catalog,
   check,
@@ -26,6 +27,7 @@ import { registration, profileUpdate, password, email as emailSchema } from '../
 import { requireClassAccess, requireOpenClass } from './access'
 import { getClassData, gradeRows } from './domain'
 import { registerClassRoutes } from './class-routes'
+import { announce, announcement, inbox, inboxQuery, markRead } from './notices'
 const digest = (s = '') => createHash('sha256').update(s).digest('hex')
 const submission = z.object({
   request: z.uuid(),
@@ -68,8 +70,13 @@ export async function api(db: DB, origin = process.env.ORIGIN || 'http://localho
           return res.code(409).send({ field: 'email', message: 'Email đã được sử dụng.' })
       }
     }
-    if (err instanceof z.ZodError)
-      return res.code(400).send({ message: 'Kiểm tra lại trường ' + err.issues[0].path.join('.') })
+    if (err instanceof z.ZodError) {
+      const field = err.issues[0].path.join('.')
+      const name = req.routeOptions.url === '/api/assignments' ? 'Tên bài thực hành' : 'Tên đề'
+      const message = field === 'slug' ? 'Mã đề: nhập chữ thường, số hoặc dấu gạch ngang.'
+        : field === 'title' ? `Kiểm tra lại trường ${name}.` : 'Kiểm tra lại trường ' + field
+      return res.code(400).send({ message })
+    }
     if (err.cause?.code === '23505')
       return res.code(409).send({ message: 'Trùng mã, email hoặc còn bài đang chấm.' })
     if (!err.statusCode) console.error(err.name, req.routeOptions.url)
@@ -200,6 +207,18 @@ export async function api(db: DB, origin = process.env.ORIGIN || 'http://localho
     })
   }
   registerClassRoutes(app, db, current)
+  app.post<{ Params: { id: string } }>('/api/classes/:id/notifications', limited, async (req) => {
+    const user = await current(req)
+    const id = z.coerce.number().int().positive().max(2147483647).parse(req.params.id)
+    const message = announcement.parse(req.body)
+    return db.transaction((run) => announce(run, user, id, message))
+  })
+  app.get('/api/notifications', async (req) => inbox(q, (await current(req)).id, inboxQuery.parse(req.query)))
+  app.post('/api/notifications/read-all', async (req) => markRead(q, (await current(req)).id, undefined, inboxQuery.parse(req.query).classId))
+  app.post<{ Params: { id: string } }>('/api/notifications/:id/read', async (req) => {
+    const user = await current(req)
+    return markRead(q, user.id, z.coerce.number().int().positive().max(2147483647).parse(req.params.id))
+  })
   app.get('/api/data', async (req) => data(q, await current(req)))
   for (const resource of ['problems', 'assignments'] as const) {
     app.delete<{ Params: { id: string } }>(`/api/${resource}/:id`, async (req) => {
@@ -216,6 +235,14 @@ export async function api(db: DB, origin = process.env.ORIGIN || 'http://localho
     const user = await current(req, 'teacher')
     return db.transaction((run) => saveAssignment(run, user, assignment.parse(req.body)))
   })
+  for (const action of ['close', 'reopen'] as const) {
+    app.post<{ Params: { id: string } }>(`/api/assignments/:id/${action}`, async (req) => {
+      const user = await current(req, 'teacher')
+      const id = z.coerce.number().int().positive().max(2147483647).parse(req.params.id)
+      const change = windowAction.parse({ action, payload: req.body })
+      return db.transaction((run) => changeWindow(run, user, id, change))
+    })
+  }
   app.get<{ Params: { id: string } }>('/api/submissions/:id', async (req) => {
     const u = await current(req)
     check(/^[0-9]{1,9}$/.test(req.params.id))
@@ -276,7 +303,7 @@ export async function api(db: DB, origin = process.env.ORIGIN || 'http://localho
           } else await requirePractice(run, u, p.id)
           if (prior) return { id: prior.id }
           check(count.n < 10, 'Quá nhiều lượt nộp.', 429)
-          if (a) check(created < (a.end || a.due), 'Đã hết hạn. Mã của bạn vẫn được giữ.', 400)
+          if (a) check(created < closesAt(a), 'Đã hết hạn. Mã của bạn vẫn được giữ.', 400)
           check(
             p.languages.includes(b.language) && (!item?.language || item.language === b.language),
             'Hãy dùng ngôn ngữ giảng viên đã chỉ định.',

@@ -1,9 +1,10 @@
+import { publicationIssues } from '../shared/publication'
 import { languages } from '../shared/languages'
 import { useState, useRef } from 'react'
-import { useNavigate, useParams, Link, Navigate } from 'react-router-dom'
+import { useLocation, useNavigate, useParams, Link, Navigate } from 'react-router-dom'
 import { Plus, Copy, Trash2, GripVertical, ArrowUp } from 'lucide-react'
 import { initialProblem, scoreText, lang, labels, type Problem } from '../shared/model'
-import { api, Heading, Badge, useApp, useAction, Missing, Button } from './ui'
+import { api, catalogQuery, Heading, Badge, useApp, useAction, Missing, Button } from './ui'
 import { Statement } from './markdown'
 import { useDirty } from './dirty'
 import { confirmAction, notify } from './dialogs'
@@ -23,12 +24,13 @@ export function ProblemForm() {
   const { problems, refresh, user, classes } = useApp(),
     { id } = useParams(),
     nav = useNavigate()
+  const { state } = useLocation()
   const original = problems.find((p) => p.id === Number(id)) || initialProblem
   const [p, set] = useState(original),
     [template, selectTemplate] = useState(original.languages[0]),
     [auto, slugify] = useState(!id),
     drag = useRef(0)
-  const { busy, run, error } = useAction()
+  const { busy, run, error, clearError } = useAction()
   const initialPublic = original.status === 'PUBLIC' || (original.status === 'DRAFT' && original.publishPublic === true)
   const [isPublic, publish] = useState(initialPublic)
   const leave = useDirty(
@@ -37,6 +39,7 @@ export function ProblemForm() {
   )
   if (id && (!original.id || original.ownerId !== user.id)) return <Missing />
   function update(fields: Partial<Problem>) {
+    clearError()
     set((current) => ({ ...current, ...fields }))
   }
   const available = (classes ?? []).filter(
@@ -45,10 +48,13 @@ export function ProblemForm() {
   const classIds = available.filter((c) => p.classIds?.includes(c.id)).map((c) => c.id)
   const sum = p.tests.reduce((s, t) => s + t.weight, 0)
   const language = p.languages.includes(template) ? template : p.languages[0]
-  async function finish(message: string) {
+  async function finish(message: string, savedId?: number) {
     await refresh()
     leave()
-    nav('/teacher/problems', { replace: true })
+    nav({ pathname: '/teacher/problems', search: catalogQuery(state?.catalogSearch) }, {
+      replace: true,
+      state: { savedId },
+    })
     notify(message)
   }
   function remove() {
@@ -65,16 +71,31 @@ export function ProblemForm() {
   }
   function save(status: Problem['status'], duplicate = false) {
     run(async () => {
-      if (status === 'PUBLIC' && !classIds.length)
-        throw Error('Hãy chọn ít nhất một lớp đang hoạt động để công khai đề.')
+      if (!p.title.trim()) throw Error('Hãy nhập tên đề.')
+      if (!/^[a-z0-9-]{1,80}$/.test(p.slug)) throw Error('Mã đề cần từ 1 đến 80 ký tự gồm chữ thường không dấu, số hoặc dấu gạch ngang.')
+      if (status === 'PUBLIC' || status === 'PRIVATE') {
+        const issue = publicationIssues({ ...p, status, classIds })[0]
+        if (issue) {
+          const selector = issue.field === 'tests' ? issue.code === 'INVALID_WEIGHT' ? '#s2 input[type=number]' : '#add-test'
+            : issue.field === 'statement' ? '#s1 textarea'
+            : issue.field === 'classIds' ? '.problemClasses :is(input,a)' : '#s0 input'
+          const fields = 'testIndex' in issue
+            ? document.querySelectorAll('.test')[issue.testIndex]?.querySelectorAll('textarea')
+            : null
+          const target = fields?.[issue.code === 'MISSING_OUTPUT' ? 1 : 0] ?? document.querySelector<HTMLElement>(selector)
+          target?.focus()
+          target?.scrollIntoView({ block: 'center' })
+          throw Error(issue.message)
+        }
+      }
       if (duplicate) {
         if (!(await confirmAction('Tạo bản sao nháp của đề “' + p.title + '”?'))) return
       } else if (
         status !== p.status &&
-        !(await confirmAction('Xác nhận chuyển đề sang ' + labels[status] + '?'))
+        !(await confirmAction((p.status === 'DRAFT' && status !== 'ARCHIVED' ? 'Xuất bản ' : 'Xác nhận chuyển đề sang ') + labels[status].toLowerCase() + '?'))
       )
         return
-      await api('problems', {
+      const saved = await api<{ id: number }>('problems', {
         ...p,
         status,
         classIds: duplicate ? [] : classIds,
@@ -87,7 +108,7 @@ export function ProblemForm() {
             }
           : {}),
       })
-      await finish(duplicate ? 'Đã tạo bản sao nháp.' : 'Đã lưu đề.')
+      await finish(duplicate ? 'Đã tạo bản sao nháp.' : 'Đã lưu đề.', saved.id)
     })
   }
   return (
@@ -110,7 +131,14 @@ export function ProblemForm() {
         )}
       </Heading>
       <ProblemNav />
-      <div className="stack">
+      <div className="stack" onFocus={e=>{
+        const input=e.target
+        if(input.matches(':focus-visible')) {
+          const rect=input.getBoundingClientRect()
+          const top=document.querySelector('.footer')?.getBoundingClientRect().top ?? innerHeight
+          if(rect.bottom>top || rect.top<120) input.scrollIntoView({block:'center'})
+        }
+      }}>
         <section id="s0" className="panel stack">
           <h2>Thông tin chung</h2>
           {p.status !== 'ARCHIVED' && (
@@ -331,8 +359,8 @@ export function ProblemForm() {
                   value={Number(t.sample)}
                   onChange={(e) => edit({ sample: !!+e.target.value })}
                 >
-                  <option value="1">Công khai</option>
-                  <option value="0">Ẩn</option>
+                  <option value="1">Test mẫu</option>
+                  <option value="0">Test ẩn</option>
                 </select>
                 <label>
                   Trọng số
@@ -362,6 +390,7 @@ export function ProblemForm() {
           })}
           <div className="row">
             <button
+              id="add-test"
               disabled={busy || p.tests.length >= 100}
               onClick={() =>
                 update({
@@ -413,7 +442,7 @@ export function ProblemForm() {
           <Button onClick={() => save('PRIVATE')}>Khôi phục</Button>
         ) : (
           <Button onClick={() => save(isPublic ? 'PUBLIC' : 'PRIVATE')}>
-            {p.status === 'DRAFT' ? 'Xuất bản' : 'Lưu thay đổi'}
+            {p.status === 'DRAFT' ? isPublic ? 'Xuất bản công khai' : 'Xuất bản riêng tư' : 'Lưu thay đổi'}
           </Button>
         )}
       </fieldset>

@@ -1,3 +1,4 @@
+import {closesAt} from '../shared/model'
 import { useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router-dom'
 import { ArrowRight, BookOpen, Plus, Search, Users } from 'lucide-react'
@@ -30,7 +31,7 @@ export function ClassesPage({ dashboard = false }: { dashboard?: boolean }) {
     .filter(
       (a) =>
         a.status === 'ASSIGNED' &&
-        a.due > now &&
+        closesAt(a)>now && a.due > now &&
         classes.some((c) => c.id === a.classId && c.status === 'ACTIVE'),
     )
     .sort((a, b) => a.due - b.due)
@@ -51,7 +52,7 @@ export function ClassesPage({ dashboard = false }: { dashboard?: boolean }) {
         }
       >
         {dashboard && (
-          <Link to={admin ? '/teacher/problems/new' : '/problems'}>
+          <Link className="button" to={admin ? '/teacher/problems/new' : '/problems'}>
             <BookOpen />
             {admin ? 'Tạo đề' : 'Luyện tập ngay'}
           </Link>
@@ -162,7 +163,7 @@ export function ClassForm({ initial }: { initial: Data['classroom'] | null }) {
   const { user, refresh, base } = useApp()
   const action = useAction(),
     nav = useNavigate()
-  const back = base + '/classes' + (initial ? '/' + initial.id : '')
+  const back = initial ? base : base + '/classes'
   const title = initial ? 'Lưu thay đổi' : 'Tạo lớp'
   return (
     <>
@@ -185,7 +186,7 @@ export function ClassForm({ initial }: { initial: Data['classroom'] | null }) {
               },
             )
             await refresh()
-            nav(base + '/classes/' + result.id, { replace: true })
+            nav(initial ? back : back + '/' + result.id, { replace: true })
           })
         }}
       >
@@ -262,6 +263,7 @@ export function ClassDetail() {
     ['assignments', 'Bài thực hành'],
     ['grades', 'Bảng điểm'],
     ['leaderboard', 'Xếp hạng'],
+    ['notifications', 'Thông báo'],
     ...(app.admin ? [['settings', 'Cài đặt']] : []),
   ]
   return (

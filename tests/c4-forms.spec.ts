@@ -5,11 +5,12 @@ test.beforeEach(async ({ page }) => {
   const user = { id: 1, name: 'Giảng viên', role: 'instructor', status: 'ACTIVE' }
   const classroom = { id: 1, name: 'Lập trình', code: 'LT', status: 'ACTIVE' }
   const problems = Array.from({ length: 303 }, (_, i) => ({
-    ...initialProblem,
+    ...initialProblem, slug:'lc-'+i,
     id: i + 1,
     title: 'LC ' + (1874 + i) + ' ' + 'x'.repeat(60),
     ownerId: user.id,
     status: 'PUBLIC',
+    statement: 'Nhân đôi đầu vào',
     classIds: [1],
     tests: [1, 2].map((weight) => ({ weight, input: '3', expected: '6', sample: weight === 1 })),
   }))
@@ -17,6 +18,30 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/me', (route) => route.fulfill({ json: user }))
   await page.route('**/api/data', (route) => route.fulfill({ json: data }))
   await page.route('**/api/classes/1', (route) => route.fulfill({ json: data }))
+})
+
+test('F72 đặt liên kết đề vừa lưu vào vùng nhìn trên điện thoại', async ({ page }) => {
+  await page.setViewportSize({ width: 384, height: 670 })
+  await page.route('**/api/problems', (r) => r.fulfill({ json: { id: 1 } }))
+  await page.goto('/teacher/problems/1/edit')
+  await page.locator('#s2').scrollIntoViewIfNeeded()
+  await page.getByRole('button', { name: 'Lưu thay đổi' }).click()
+  const link = page.getByRole('link', { name: /Mở đề #1 / })
+  await expect(link).toBeInViewport()
+  await expect(link).toBeFocused()
+})
+
+test('F71 giữ trang và vị trí khi quay về từ đề', async ({ page }) => {
+  await page.goto('/teacher/problems?q=LC&page=2')
+  const link = page.locator('.problemGrid tbody a').last()
+  await link.scrollIntoViewIfNeeded()
+  const scroll = await page.evaluate(() => window.scrollY)
+  expect(scroll).toBeGreaterThan(0)
+  await link.click()
+  await page.getByRole('navigation', { name: 'Đường dẫn' }).getByRole('link', { name: 'Ngân hàng đề' }).click()
+  await expect(page).toHaveURL(/problems\?q=LC&page=2$/)
+  await expect(link).toContainText('LC 1897')
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scroll)
 })
 
 test('C04 saves the title without changing visibility', async ({ page }) => {

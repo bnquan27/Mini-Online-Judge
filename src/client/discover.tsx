@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   api,
   Button,
@@ -33,6 +33,7 @@ const labels: Record<string, string> = {
   LEFT: 'Đã rời lớp',
 }
 export function DiscoverClasses({ view }: { view: keyof typeof titles }) {
+  const navigate = useNavigate()
   const { refresh } = useApp(),
     action = useAction()
   const [page, setPage] = useState(1),
@@ -57,7 +58,7 @@ export function DiscoverClasses({ view }: { view: keyof typeof titles }) {
       }))
     : records.value
   const source = discover ? result : records
-  function send(path: string) {
+  function send(path: string, classId?: number) {
     void action.run(async () => {
       try {
         await api(path, {})
@@ -65,6 +66,7 @@ export function DiscoverClasses({ view }: { view: keyof typeof titles }) {
         source.retry()
         await refresh()
       }
+      if (classId) navigate('/classes/' + classId)
     })
   }
   return (
@@ -98,7 +100,7 @@ export function DiscoverClasses({ view }: { view: keyof typeof titles }) {
             {discover
               ? 'Không tìm thấy lớp phù hợp.'
               : invites
-                ? 'Bạn chưa có lời mời.'
+                ? 'Không có lời mời còn hiệu lực. Lời mời trước đó có thể đã được xử lý hoặc thu hồi.'
                 : 'Bạn chưa gửi yêu cầu nào.'}
           </Empty>
         ) : (
@@ -127,7 +129,7 @@ export function DiscoverClasses({ view }: { view: keyof typeof titles }) {
                         <>
                           <Button
                             disabled={action.busy}
-                            onClick={() => send('invitations/' + c.id + '/accept')}
+                            onClick={() => send('invitations/' + c.id + '/accept', c.id)}
                           >
                             Chấp nhận
                           </Button>

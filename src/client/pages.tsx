@@ -1,7 +1,7 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import './catalog.css'
 import type { ClassGradeRow } from '../shared/classes'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router-dom'
 import {
   BookOpen,
   Plus,
@@ -11,9 +11,10 @@ import {
   Download,
   ChevronRight,
 } from 'lucide-react'
-import { phase, published, scoreText, lang, type Job, type Assignment } from '../shared/model'
-import { ClassLoad, useClassQuery, useApp, Grid, Heading, Badge, Missing, Empty, date } from './ui'
+import { closesAt, phase, published, scoreText, lang, type Job, type Assignment } from '../shared/model'
+import { serverTime, ClassLoad, useClassQuery, useApp, Grid, Heading, Badge, Missing, Empty, date } from './ui'
 function ProblemTitle({ id, title, to }: { id: number; title: string; to: string }) {
+  const { search } = useLocation()
   const [expanded, toggle] = useState(false)
   const [clipped, setClipped] = useState(false)
   const link = useRef<HTMLAnchorElement>(null)
@@ -38,7 +39,7 @@ function ProblemTitle({ id, title, to }: { id: number; title: string; to: string
   }, [title])
   return (
     <>
-      <Link ref={link} className={expanded ? '' : 'shortTitle'} to={to}>
+      <Link ref={link} className={expanded ? '' : 'shortTitle'} to={to} state={{ catalogSearch: search }}>
         {id}. {title}
       </Link>
       {clipped && (
@@ -60,6 +61,24 @@ function ProblemTitle({ id, title, to }: { id: number; title: string; to: string
 export function Problems() {
   const { admin, problems, user, classes } = useApp(),
     nav = useNavigate()
+  const { search, state } = useLocation()
+  const savedLink = useRef<HTMLAnchorElement>(null)
+  const navigation = useNavigationType()
+  const saved = problems.find((p) => p.id === state?.savedId && p.ownerId === user.id)
+  useLayoutEffect(() => {
+    if (!admin) return
+    const key = 'catalog:' + user.id
+    if (navigation === 'REPLACE' && savedLink.current) {
+      savedLink.current.focus({ preventScroll: true })
+      savedLink.current.scrollIntoView({ block: 'center' })
+    } else if (sessionStorage.getItem(key) === search) {
+      window.scrollTo(0, Number(sessionStorage.getItem(key + ':scroll')))
+    }
+    return () => {
+      sessionStorage.setItem(key, search)
+      sessionStorage.setItem(key + ':scroll', String(window.scrollY))
+    }
+  }, [admin, user.id, search, navigation, saved?.id])
   const classNames = new Map(
     (classes ?? [])
       .filter((c) => c.status === 'ACTIVE' && (!admin || c.ownerId == null || c.ownerId === user.id))
@@ -87,12 +106,17 @@ export function Problems() {
         }
       >
         {admin && (
-          <Link className="primary" to="/teacher/problems/new">
+          <Link className="primary" to="/teacher/problems/new" state={{ catalogSearch: search }}>
             <Plus />
             Tạo đề
           </Link>
         )}
       </Heading>
+      {saved && (
+        <p className="notice mb-4">
+          Đã lưu · <Link ref={savedLink} className="wrap-anywhere" to={url(saved)} state={{ catalogSearch: search }}>Mở đề #{saved.id} · {saved.title}</Link>
+        </p>
+      )}
       <Grid
         className="problemGrid"
         items={items}
@@ -108,7 +132,7 @@ export function Problems() {
           'Lớp': (id) => classNames.get(id) ?? 'Chưa gán',
           'Tác giả': (name) => name,
         }}
-        action={(p) => nav(url(p))}
+        action={(p) => nav(url(p), { state: { catalogSearch: search } })}
         render={(p) => [
           admin ? (
             <Badge value={p.status} />
@@ -157,6 +181,7 @@ export function HistoryPage() {
       <Grid
         className="compactGrid historyGrid"
         items={jobs}
+        empty={jobs.length ? 'Không có bài nộp phù hợp. Hãy thử bộ lọc khác.' : admin?'Chưa có sinh viên nộp bài.':'Chưa có bài nộp. Mở một đề trong lớp hoặc Luyện tập và chọn Nộp bài.'}
         searchId={(j) => j.id}
         search={(j) => j.title + (j.name || '')}
         filters={{
@@ -190,7 +215,7 @@ export function HistoryPage() {
   )
 }
 export function Assignments() {
-  const { assignments, base, admin, classroom } = useApp(),
+  const { assignments, base, admin, classroom, now } = useApp(),
     { id } = useParams()
   const editable = admin && classroom?.status === 'ACTIVE'
   const a = assignments.find((a) => a.id === Number(id))
@@ -207,13 +232,14 @@ export function Assignments() {
           )}
         </Heading>
         <Grid
+          className="compactGrid assignmentList"
           items={assignments}
           search={(x) => x.title}
-          filters={{ 'Trạng thái': (x) => phase(x) }}
+          filters={{ 'Trạng thái': (x) => phase(x,now) }}
           columns={['Tên bài', 'Trạng thái', 'Mở lúc', 'Hạn nộp', '']}
           render={(x) => [
             <Link to={base + '/assignments/' + x.id}>{x.title}</Link>,
-            <Badge value={phase(x)} />,
+            <Badge value={phase(x,now)} />,
             date(x.open),
             date(x.due),
             editable ? <Link to={base + '/assignments/' + x.id + '/edit'}>Chỉnh sửa</Link> : null,
@@ -224,9 +250,26 @@ export function Assignments() {
   return <AssignmentDetail a={a} />
 }
 export function AssignmentDetail({ a, onBack }: { a: Assignment; onBack?: () => void }) {
-  const { base, admin, problems, attemptsUsed, classroom } = useApp()
+  const app = useApp()
+  const { base, admin, problems, attemptsUsed, classroom, now } = app
+  const next = Math.min(...[a.open, a.due, closesAt(a), a.publishAt ?? 0].filter(t => t > now))
+  const refreshVisible = useEffectEvent(() => {
+    if (!document.hidden) void app.refresh()
+  })
+  const received = app.received
+  useEffect(() => {
+    if (admin || onBack || a.status !== 'ASSIGNED') return
+    const refresh = () => refreshVisible()
+    const delay = next - serverTime({now, received})
+    const timer = delay < 2147483000 ? window.setTimeout(refresh, Math.max(0, delay) + 50) : undefined
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [next, now, received, admin, onBack, a.status])
   const { id } = a
-  const closed = ['Đã đóng', 'Lưu trữ'].includes(phase(a))
+  const closed = ['Đã đóng', 'Lưu trữ'].includes(phase(a,now))
   return (
     <>
       {onBack && (
@@ -244,11 +287,11 @@ export function AssignmentDetail({ a, onBack }: { a: Assignment; onBack?: () => 
           ' (UTC+7)'
         }
       >
-        <Badge value={onBack ? 'Đang mở' : phase(a)} />
+        <Badge value={onBack ? 'Đang mở' : phase(a,now)} />
         {admin && classroom?.status === 'ACTIVE' && !onBack && (
           <Link to={base + '/assignments/' + id + '/edit'}>Chỉnh sửa</Link>
         )}
-        {!onBack && a.status !== 'DRAFT' && (admin || published(a)) && (
+        {!onBack && a.status !== 'DRAFT' && (admin || published(a,now)) && (
           <Link className="primary" to={base + '/grades/' + id}>
             Bảng điểm
           </Link>
@@ -256,7 +299,8 @@ export function AssignmentDetail({ a, onBack }: { a: Assignment; onBack?: () => 
       </Heading>
       <div className="notice mb-4">
         {a.last ? 'Lấy lần cuối' : 'Lấy điểm cao nhất'} · {a.limit || 'Không giới hạn'} lượt mỗi đề ·{' '}
-        {a.delay ? 'Công bố sau khi đóng' : 'Công bố ngay'}
+        {a.delay ? a.publishAt ? 'Công bố lúc '+date(a.publishAt) : 'Công bố sau khi đóng' : 'Công bố ngay'}
+        {!!a.closedAt && <p>Đã đóng lúc {date(a.closedAt)}{a.closeReason && ' · '+a.closeReason}</p>}
         {a.end > 0 && ' · Nộp muộn đến ' + date(a.end) + ' (phạt ' + a.penalty + '%)'}
       </div>
       <Grid
@@ -277,7 +321,7 @@ export function AssignmentDetail({ a, onBack }: { a: Assignment; onBack?: () => 
                 Làm bài
               </button>
             ) : p && p.status !== 'ARCHIVED' && (!closed || a.review) && a.status !== 'ARCHIVED' ? (
-              <Link to={admin ? '/problems/' + p.id : '/assignments/' + id + '/problems/' + p.id}>
+              <Link state={admin ? { assignmentId: id, classId: a.classId } : undefined} to={admin ? '/problems/' + p.id : '/assignments/' + id + '/problems/' + p.id}>
                 <BookOpen />
                 {closed || admin ? 'Xem đề' : 'Làm bài'}
               </Link>
@@ -297,7 +341,7 @@ function gradeStatus(items: ClassGradeRow['items']) {
 
 export function Grades() {
   const { id } = useParams(),
-    { assignments, admin, user, problems, base, classroom, now } = useApp()
+    { assignments, admin, user, problems, base, classroom, now, jobs } = useApp()
   const grades = useClassQuery<ClassGradeRow[]>('classes/' + classroom!.id + '/grades')
   if (!grades.value) return <ClassLoad {...grades} />
   const list = assignments.filter((a) => a.status !== 'DRAFT' && (admin || published(a, now)))
@@ -323,14 +367,17 @@ export function Grades() {
     'Trạng thái',
   ]
   const temp =
-    now < (a.end || a.due) ||
+    now < closesAt(a) ||
     rows.some((r) => r.status === 'Đang chấm' || r.status === 'Lỗi hệ thống')
   async function download() {
     const Excel = await import('exceljs')
     const book = new Excel.Workbook(),
       sheet = book.addWorksheet('Bảng điểm')
     sheet.addRow([a!.title, temp ? 'Tạm thời' : 'Đã chấm', date(Date.now()) + ' UTC+7'])
-    sheet.addRow(columns)
+    sheet.addRow([...columns.slice(0, -1), 'Trạng thái lượt mới nhất'])
+    sheet.getCell(2, columns.length).note =
+      'Trạng thái tổng hợp từ lượt mới nhất của từng đề. Lượt tính điểm có thể khác theo chính sách ' +
+      (a!.last ? 'Lần cuối.' : 'Cao nhất.')
     sheet.getCell(2, columns.length - 1).note =
       'Tổng tính từ điểm chưa làm tròn của từng đề. Các ô hiển thị tối đa hai chữ số thập phân.'
     rows.forEach((r) =>
@@ -346,7 +393,9 @@ export function Grades() {
     )
     sheet.columns.forEach((c) => {
       c.width = 24
-      if (Number(c.number) > 2) c.numFmt = '0.##'
+    })
+    sheet.eachRow((row,i)=>{
+      if(i>2)row.eachCell(cell=>{if(typeof cell.value==='number') cell.numFmt=Number.isInteger(cell.value)?'0':'0.##'})
     })
     const link = document.createElement('a')
     link.href = URL.createObjectURL(new Blob([await book.xlsx.writeBuffer()]))
@@ -388,13 +437,28 @@ export function Grades() {
         render={(r) => [
           r.code,
           r.name,
-          ...r.cells.map((c) => (
+          ...r.cells.map((c,index) => (
             <>
               {c?.submissionId ? (
-                <Link to={'/submissions/' + c.submissionId}>{scoreText(c.score)}</Link>
+                <Link to={'/submissions/' + c.submissionId}>{scoreText(c.score)} · {a.last ? 'Lần cuối' : 'Cao nhất'} #{c.submissionId}</Link>
               ) : (
                 '—'
               )}
+              {jobs
+                .filter(
+                  (j) =>
+                    j.aid === a.id &&
+                    j.pid === a.items[index].pid &&
+                    j.kind === 'SUBMIT' &&
+                    j.status !== 'HELD' &&
+                    j.id !== c?.submissionId &&
+                    (j.uid === r.studentId || (!admin && j.uid === undefined && r.studentId === user.id)),
+                )
+                .map((j) => (
+                  <Link key={j.id} to={'/submissions/' + j.id}>
+                    Lượt khác #{j.id}{j.verdict && ' · ' + j.verdict}
+                  </Link>
+                ))}
             </>
           )),
           scoreText(r.total),

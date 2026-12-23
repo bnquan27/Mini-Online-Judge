@@ -166,6 +166,8 @@ function create(key, language) {
   let pending = 0
   let warmup
   let readyBy = 'initialize'
+  const needsSignal = ['rs', 'cs', 'java'].includes(language)
+  if (needsSignal) signal.promise.then(reason => { readyBy = reason })
   const session = {
     close,
     get busy() {
@@ -229,7 +231,7 @@ function create(key, language) {
         contentChanges: [{ text: source }],
       })
     open = true
-    if (version === 1 && ['rs', 'cs', 'java'].includes(language)) {
+    if (version === 1 && needsSignal) {
       const loading =
         language === 'cs'
           ? rpc.onNotification('window/showMessage', ({ message }) => {
@@ -244,8 +246,9 @@ function create(key, language) {
               }
             })
           : null
-      const fallback = setTimeout(() => signal.resolve('timeout'), 8500)
-      readyBy = await signal.promise
+      const deadline = Promise.withResolvers()
+      const fallback = setTimeout(() => deadline.resolve('timeout'), 15000)
+      readyBy = await Promise.race([signal.promise, deadline.promise])
       loading?.dispose()
       clearTimeout(fallback)
     }
@@ -308,7 +311,10 @@ server.post('/', async (req, reply) => {
   const timeout = setTimeout(session.close, 30000)
   try {
     const matches = await session.run(req.body)
-    return prepare ? { ready: true, reused, reopened: !!reopened, readyBy: session.readyBy } : matches
+    if (sessions.get(key) !== session) return reply.code(503).send()
+    if (!prepare) return matches
+    const { readyBy } = session
+    return { ready: readyBy !== 'timeout' && readyBy !== 'closed', reused, reopened: !!reopened, readyBy }
   } catch (error) {
     session.close()
     throw error

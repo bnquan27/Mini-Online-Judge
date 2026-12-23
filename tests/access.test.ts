@@ -57,7 +57,7 @@ test('two instructors, private problems, assignment isolation and revoked member
       classId: 1,
       items: [{ pid: p.id, max: 10 }],
       status: 'ASSIGNED',
-      open: 1,
+      open: Date.now() + 10000,
       due: Date.now() + 60000,
       rank: true,
       live: true,
@@ -67,6 +67,7 @@ test('two instructors, private problems, assignment isolation and revoked member
     const result = await call('assignments', a, task)
     expect(result.statusCode, result.body).toBe(200)
     const aid = result.json().id
+    await db.q(sql`update assignments set data=jsonb_set(data,'{open}','1') where id=${aid}`)
     for (const endpoint of ['assignments', 'grades', 'ranking'])
       expect((await call(`classes/1/${endpoint}`, b)).statusCode).toBe(403)
     expect((await call('data', b)).json().problems.some((x: Problem) => x.id === p.id)).toBe(false)

@@ -29,13 +29,14 @@ import {
   LogOut,
   ChevronRight,
   Menu,
-  UserRound,
 } from 'lucide-react'
-import { api, useApp, Brand, Context, Missing, type Data } from './ui'
+import { api, catalogQuery, useApp, Brand, Context, Missing, type Data } from './ui'
 import { ClassMembers } from './members'
 import { DiscoverClasses } from './discover'
 import { ClassesPage, ClassForm, ClassDetail, ClassOverview, ClassSettings } from './classes'
 import { Auth } from './auth'
+import { Bell } from 'lucide-react'
+import { NotificationBell, Notifications } from './notifications'
 import { Profile } from './profile'
 import { Problems, Assignments, HistoryPage, Grades, Rank } from './pages'
 import { ProblemForm } from './forms'
@@ -104,7 +105,7 @@ function App() {
     query.addEventListener('change', resize)
     return () => query.removeEventListener('change', resize)
   }, [])
-  const path = useLocation().pathname,
+  const { pathname: path, state: routeState } = useLocation(),
     nav = useNavigate()
   const admin = u?.role === 'instructor',
     base = admin ? '/teacher' : ''
@@ -123,7 +124,7 @@ function App() {
       if (ticket !== request.current) return
       const next = me.status === 'ACTIVE' && !me.temporary ? await api<Data>('data') : undefined
       if (ticket !== request.current) return
-      set(next)
+      set(next && { ...next, received: performance.now() })
       user(me)
     } catch (e) {
       if (ticket !== request.current) return
@@ -207,6 +208,7 @@ function App() {
           ['classes/requests', 'Yêu cầu đã gửi', Send] as const,
         ]),
     ['problems', 'Ngân hàng đề', BookOpen],
+    ...(admin ? [] : [['notifications', 'Thông báo', Bell] as const]),
     ['submissions', 'Bài nộp', History],
     ['leaderboard', 'Xếp hạng', Trophy],
   ] as const
@@ -214,9 +216,9 @@ function App() {
     path === '/profile' ? 'Hồ sơ cá nhân' : links.findLast(([k]) => path.startsWith(base + '/' + k))?.[1]
   const parts = path.slice(base.length + 1).split('/')
   const [section, item, tab, detail, edit] = parts
-  const trail: [string, string][] = [[admin ? 'Giảng viên' : 'Sinh viên', base + '/dashboard']]
+  const trail: [string, string][] = [[mobile && section === 'dashboard' ? 'Tổng quan' : admin ? 'Giảng viên' : 'Sinh viên', base + '/dashboard']]
   if (section === 'problems' && item) {
-    trail.push(['Ngân hàng đề', base + '/problems'], [item === 'new' ? 'Tạo đề' : 'Sửa đề', path])
+    trail.push(['Ngân hàng đề', base + '/problems' + catalogQuery(routeState?.catalogSearch)], [item === 'new' ? 'Tạo đề' : 'Sửa đề', path])
   } else if (section === 'classes' && item) {
     const classes = base + '/classes'
     trail.push(['Lớp của tôi', classes])
@@ -225,7 +227,7 @@ function App() {
       trail.push([data.classes?.find((c) => c.id === Number(item))?.name || 'Lớp #' + item, root])
       const names: Record<string, string> = {
         assignments: 'Bài thực hành', grades: 'Bảng điểm', members: 'Thành viên',
-        settings: 'Cài đặt', leaderboard: 'Xếp hạng',
+        notifications: 'Thông báo', settings: 'Cài đặt', leaderboard: 'Xếp hạng',
       }
       if (tab) trail.push([names[tab] || tab, root + '/' + tab])
       if (detail) trail.push([edit ? 'Sửa bài' : detail === 'new' ? 'Tạo bài' : 'Bài #' + detail, path])
@@ -250,22 +252,18 @@ function App() {
       <nav aria-label="Điều hướng chính" onClick={() => menu(false)}>
         {admin ? renderLinks(links) : (
           <>
-            {renderLinks(links.filter(([k]) => k === 'dashboard'))}
+            {renderLinks(links.filter(([k]) => k === 'dashboard' || k==='notifications'))}
             <div role="group" aria-label="Lớp học">
               <span className="navGroup">Lớp học</span>
               {renderLinks(links.filter(([k]) => k.startsWith('classes')))}
             </div>
             <div role="group" aria-label="Luyện tập">
               <span className="navGroup">Luyện tập</span>
-              {renderLinks(links.filter(([k]) => k !== 'dashboard' && !k.startsWith('classes')))}
+              {renderLinks(links.filter(([k]) => k !== 'dashboard' && k!=='notifications' && !k.startsWith('classes')))}
             </div>
           </>
         )}
       </nav>
-      <NavLink onClick={() => menu(false)} to="/profile" title="Hồ sơ cá nhân">
-        <UserRound />
-        <span>Hồ sơ cá nhân</span>
-      </NavLink>
       <button onClick={logout} title="Đăng xuất">
         <LogOut />
         <span>Đăng xuất</span>
@@ -316,12 +314,13 @@ function App() {
                   <span key={i}>
                     {i > 0 && <ChevronRight aria-hidden="true" />}
                     {i === trail.length - 1
-                      ? <span aria-current="page">{name}</span>
-                      : to === path ? <span>{name}</span> : <Link to={to} title={name}>{name}</Link>}
+                      ? <span title={name} aria-current="page">{name}</span>
+                      : to === path ? <span>{name}</span> : <Link to={to} title={name}>{mobile && tab && to===base+'/classes/'+item ? data.classes?.find(c=>c.id===Number(item))?.code || name : name}</Link>}
                   </span>
                 ))}
               </nav>
               <div className="grow" />
+              <NotificationBell key={u.id} />
               {toggle}
               <Link aria-label={'Hồ sơ của ' + u.name} className="identity" to="/profile">
                 <i>{u.name.trim().split(/\s+/).at(-1)?.[0] || '?'}</i>
@@ -362,6 +361,7 @@ function App() {
                   <Route index element={<ClassOverview />} />
                   <Route path="assignments/:id?" element={<Assignments />} />
                   <Route path="grades/:id?" element={<Grades />} />
+                  <Route path="notifications" element={<Notifications key={item} />} />
                   <Route path="leaderboard" element={<Rank />} />
                   {admin && (
                     <>
@@ -375,6 +375,7 @@ function App() {
               </>
               <Route path={base + '/problems'} element={<Problems />} />
               <Route path={base + '/assignments/:id?'} element={<LegacyAssignment />} />
+              <Route path={base + '/notifications'} element={admin ? <Navigate to="/teacher/classes" replace /> : <Notifications />} />
               <Route path={base + '/submissions'} element={<HistoryPage />} />
               <Route path={base + '/grades/:id?'} element={<LegacyAssignment grades />} />
               <Route path={base + '/leaderboard'} element={<Rank />} />

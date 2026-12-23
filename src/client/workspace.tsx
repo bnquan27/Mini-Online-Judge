@@ -1,6 +1,7 @@
 import { multiplier, servers, type Language } from '../shared/languages'
 import { useState, useEffect, useRef, type ReactNode } from 'react'
-import { Link, useParams, useNavigate } from 'react-router-dom'
+import { Link, useParams, useNavigate, useLocation } from 'react-router-dom'
+import type { LspAvailability } from './completions'
 import { PanelGroup, Panel, PanelResizeHandle, type ImperativePanelHandle } from 'react-resizable-panels'
 import {
   Play,
@@ -22,7 +23,7 @@ import {
 import {
   labels,
   lang,
-  phase,
+  closesAt, phase,
   scoreChange,
   scoreText,
   type Job,
@@ -30,7 +31,7 @@ import {
   type Problem,
 } from '../shared/model'
 import { confirmAction } from './dialogs'
-import { api, useApp, Missing, Modal, Button, date, useAction } from './ui'
+import { api, serverTime, useApp, Missing, Modal, Button, date, useAction } from './ui'
 import { Statement } from './markdown'
 import { Verdict } from './pages'
 import Editor from './editor'
@@ -86,7 +87,7 @@ function useJob(id?: number) {
   }
 }
 function Results({ j }: { j: Detail }) {
-  const { jobs } = useApp()
+  const { jobs, offline } = useApp()
   const [clock, tick] = useState(Date.now())
   useEffect(() => {
     if (j.status !== 'PENDING') return
@@ -107,9 +108,11 @@ function Results({ j }: { j: Detail }) {
   return (
     <div className="stack">
       <div className="row">
-        {j.custom && j.verdict === 'AC' ? <b>Đã chạy xong</b> : <Verdict j={j} />}
+        {j.custom && j.verdict === 'AC' ? <b>Đã chạy xong</b> : j.verdict==='RE' && j.language==='py' && [j.output,...j.results.filter(r=>!r.hidden).map(r=>r.error)].some(s=>s && /^(SyntaxError|IndentationError|TabError):/m.test(s))?<b>Lỗi cú pháp Python</b> : <Verdict j={j} />}
         {j.verdict === 'SYSTEM_ERROR' ? (
-          'Máy chấm gặp lỗi. Bạn có thể nộp lại.'
+          offline ? 'Bản xem trước chưa kết nối máy chấm. Hãy dùng bản có máy chấm để chạy hoặc nộp bài.'
+            : j.kind === 'RUN' ? `${lang(j.language)}: Máy chấm gặp sự cố. Bạn có thể chạy lại.`
+            : `${lang(j.language)}: Máy chấm gặp sự cố. Lượt này không được tính vào số lần nộp.`
         ) : j.custom && j.verdict !== 'CE' ? (
           <span>Không so đáp án</span>
         ) : (
@@ -171,18 +174,18 @@ function canOpenProblem(
   userId: number,
   admin: boolean,
   aid: number | undefined,
-  a: Assignment | undefined,
+  a: Assignment | undefined, now:number,
 ) {
   if (p.status === 'ARCHIVED') return false
   if (aid === undefined)
     return admin ? p.ownerId === userId : p.status === 'PUBLIC' && p.practiceAllowed === true
-  return a?.id === aid && a.status === 'ASSIGNED' && a.open <= Date.now() &&
-    a.items.some((item) => item.pid === p.id) && (phase(a) !== 'Đã đóng' || a.review)
+  return a?.id === aid && a.status === 'ASSIGNED' && a.open <= now &&
+    a.items.some((item) => item.pid === p.id) && (phase(a,now) !== 'Đã đóng' || a.review)
 }
 
 function DetailView({ id, toggle }: { id: number; toggle: ReactNode }) {
   const { job: j, failure } = useJob(id),
-    { base, admin, user, problems, assignments } = useApp(),
+    { base, admin, user, problems, assignments, now } = useApp(),
     nav = useNavigate()
   if (!j)
     return (
@@ -223,7 +226,7 @@ function DetailView({ id, toggle }: { id: number; toggle: ReactNode }) {
               Sao chép
             </button>
             {(!admin || j.uid === user.id) && problem &&
-              canOpenProblem(problem, user.id, admin, j.aid ?? undefined, assignment) && (
+              canOpenProblem(problem, user.id, admin, j.aid ?? undefined, assignment, now) && (
               <button
                 onClick={async () => {
                   if (await confirmAction('Thay bản nháp bằng mã đã nộp?'))
@@ -244,18 +247,24 @@ function DetailView({ id, toggle }: { id: number; toggle: ReactNode }) {
 }
 export default function Workspace({ toggle }: { toggle: ReactNode }) {
   const { pid, aid, sid } = useParams(),
-    { problems, assignments, admin, user } = useApp()
+    { problems, assignments, admin, user, now } = useApp()
   if (sid) return <DetailView id={+sid} toggle={toggle} />
   const p = problems.find((p) => p.id === Number(pid)),
     a = assignments.find((a) => a.id === Number(aid))
-  if (!p || !canOpenProblem(p, user.id, admin, aid === undefined ? undefined : Number(aid), a))
+  if (!p || !canOpenProblem(p, user.id, admin, aid === undefined ? undefined : Number(aid), a, now))
     return <Missing />
   const required = a?.items.find((i) => i.pid === p.id)?.language
   const languages = required ? [required] : p.languages
   return <Solve key={[aid, pid, ...languages].join('.')} p={{ ...p, languages }} a={a} toggle={toggle} />
 }
 function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode }) {
-  const { base, user, jobs, assignments, refresh, admin, offline, attemptsUsed } = useApp()
+  const app=useApp()
+  const { base, user, jobs, assignments, refresh, admin, offline, attemptsUsed } = app
+  const { state } = useLocation()
+  const origin = admin && !a && Number.isSafeInteger(state?.assignmentId) && Number.isSafeInteger(state?.classId)
+    ? assignments.find(x => x.id === state.assignmentId && x.classId === state.classId && x.items.some(i => i.pid === p.id))
+    : undefined
+  const [availability, setAvailability] = useState<LspAvailability>('initializing')
   const key = ['judge', user.id, a?.id || 0, p.id].join('.')
   const restored = p.languages.includes(history.state?.usr?.language) ? history.state.usr : undefined
   const [language, choose] = useState<Language>(
@@ -297,7 +306,8 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
     [mobilePage, page] = useState(0),
     [collapsed, fold] = useState(width >= 768 && width < 1024 && !jobId),
     panel = useRef<ImperativePanelHandle>(null)
-  const [now, tick] = useState(Date.now())
+  const [, tick] = useState(0)
+  const now=serverTime(app)
   const { run, error, busy } = useAction()
   const mobile = width < 768
   const locked = width < 1024
@@ -308,9 +318,9 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
       ? 'Bài nộp tạm giữ một lượt khi chờ chấm. Hệ thống sẽ hoàn lượt nếu máy chấm báo lỗi.'
       : ''
   const late = !!a && now >= a.due,
-    closed = !!a && now >= (a.end || a.due)
+    closed = !!a && now >= closesAt(a)
   const associated = assignments.find(
-    (x) => x.items.some((i) => i.pid === p.id) && ['Đang mở', 'Nộp muộn'].includes(phase(x)),
+    (x) => x.items.some((i) => i.pid === p.id) && ['Đang mở', 'Nộp muộn'].includes(phase(x,now)),
   )
   const request = useRef({ body: '', id: '' })
   useEffect(() => {
@@ -509,6 +519,13 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
           <Maximize />
         </button>
       </div>
+      <small role="status" aria-label="Trạng thái gợi ý mã" style={{ padding: '2px 12px' }}>
+        {!lsp ? 'Đã tắt gợi ý' : {
+          initializing: 'Đang khởi tạo gợi ý…', ready: 'Gợi ý sẵn sàng', empty: 'Không có gợi ý',
+          timeout: 'Gợi ý chưa sẵn sàng · Ctrl + Space để thử lại',
+          unavailable: 'Gợi ý tạm ngưng · Ctrl + Space để thử lại',
+        }[availability]}
+      </small>
       <Editor
         value={code}
         language={language}
@@ -518,6 +535,7 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
         accessible={accessible}
         vim={vim}
         lsp={lsp}
+        onLsp={setAvailability}
       />
     </section>
   )
@@ -564,7 +582,7 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
                     Xem bài nộp #{job.id}
                   </Link>
                 )}
-                {job.verdict === 'SYSTEM_ERROR' && (
+                {!offline && !closed && job.verdict === 'SYSTEM_ERROR' && (
                   <button onClick={() => send(job.kind === 'SUBMIT')}>Thử lại</button>
                 )}
               </>
@@ -620,9 +638,9 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
   return (
     <>
       <header>
-        <Link to={base + (a ? '/assignments/' + a.id : '/problems')}>
+        <Link to={origin ? `/teacher/classes/${origin.classId}/assignments/${origin.id}` : base + (a ? '/assignments/' + a.id : '/problems')}>
           <ChevronLeft />
-          {a?.title || 'Luyện tập'}
+          {origin?.title || a?.title || (admin ? 'Ngân hàng đề' : 'Luyện tập')}
         </Link>
         {a && (
           <small>

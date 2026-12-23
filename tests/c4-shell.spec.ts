@@ -33,6 +33,9 @@ for (const role of ['student', 'instructor']) {
       await toggle.press('Enter')
       const drawer = page.locator('aside')
       await expect(drawer).toBeVisible()
+      await expect(drawer.locator('a[href="/profile"]')).toHaveCount(0)
+      await expect(drawer.getByRole('button', { name: 'Đăng xuất' })).toBeVisible()
+      await expect(page.locator('header a[href="/profile"]')).toHaveCount(1)
       await expect(drawer).toHaveAttribute('id', (await toggle.getAttribute('aria-controls'))!)
       await page.keyboard.press('Tab')
       await expect(drawer.locator(':focus')).toHaveCount(1)
@@ -370,10 +373,10 @@ for (const role of ['instructor', 'student'])
     ]) {
       await expect(select.locator('option[value="' + key + '"]')).toContainText(label)
       await select.selectOption(key)
-      await expect(page.locator('tbody a')).toHaveText('#' + id)
+      await expect(page.locator('tbody a')).toHaveText(['#' + id])
     }
     await page.reload()
-    await expect(page.locator('tbody a')).toHaveText('#904')
+    await expect(page.locator('tbody a')).toHaveText(['#904'])
   })
 
 for (const role of ['instructor', 'student'])

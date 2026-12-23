@@ -1,12 +1,15 @@
 import { useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Plus, GripVertical, Trash2, ArrowUp } from 'lucide-react'
-import { lang, initialAssignment, phase, scoreText, type Assignment } from '../shared/model'
-import { api, Heading, Badge, Missing, useAction, useApp, Button } from './ui'
+import { lang, initialAssignment, phase, published, scoreText, type Assignment } from '../shared/model'
+import { api, Heading, Badge, Missing, useAction, useApp, Button, Modal, serverTime, date } from './ui'
 import { reorder } from './forms'
 import { useDirty } from './dirty'
 import { confirmAction, notify } from './dialogs'
 import { AssignmentDetail } from './pages'
+function localTime(t: number) {
+  return t ? new Date(t + 25200000).toISOString().slice(0, 16) : ''
+}
 export function AssignmentForm() {
   const state = useApp()
   const { assignments, problems, refresh, user } = state,
@@ -20,6 +23,10 @@ export function AssignmentForm() {
     classId: Number(classId) || 0,
   }
   const [target, setTarget] = useState(original.classId)
+  const [dialog, show] = useState<'copy' | 'close'>()
+  const [reason, setReason] = useState('')
+  const [publishNow, publish] = useState(false)
+  const [late, setLate] = useState(!!original.end)
   const [a, set] = useState(original),
     [query, search] = useState(''),
     [page, setPage] = useState(1),
@@ -30,6 +37,29 @@ export function AssignmentForm() {
   if (id && (!original.id || (classId && original.classId !== Number(classId)))) return <Missing />
   if (preview) return <AssignmentDetail a={a} onBack={() => setPreview(false)} />
   const locked = a.status !== 'DRAFT'
+  const now = serverTime(state)
+  const currentPhase = phase(original, now)
+  const closed = currentPhase === 'Đã đóng'
+  const frozen = original.status === 'ARCHIVED' || (locked && original.delay && published(original, now))
+  const keepDue = currentPhase === 'Nộp muộn' && a.due === original.due
+  const warning = {
+    open: !locked && !!a.open && a.open <= now ? 'Giờ mở phải trong tương lai.' : '',
+    due:
+      !keepDue && !!a.due && a.due <= now
+        ? 'Hạn nộp phải trong tương lai.'
+        : a.due && a.due <= a.open
+          ? 'Hạn nộp phải sau giờ mở.'
+          : '',
+    end:
+      late && a.end <= now
+        ? 'Hạn muộn phải trong tương lai.'
+        : late && a.end <= a.due
+          ? 'Hạn muộn phải sau hạn nộp.'
+          : '',
+  }
+  const canClose = ['Đang mở', 'Nộp muộn'].includes(currentPhase)
+  const classroom = state.classroom
+  const list = '/teacher/classes/' + original.classId + '/assignments'
   const choices = problems.filter(
     (p) =>
       p.ownerId === user.id &&
@@ -58,49 +88,71 @@ export function AssignmentForm() {
       notify('Đã xóa bản nháp bài thực hành.')
     })
   }
+  async function finish(classId: number, id: number, message: string) {
+    await refresh()
+    allowNavigation()
+    nav('/teacher/classes/' + classId + '/assignments/' + id, { replace: true })
+    notify(message)
+  }
+  function closeNow() {
+    run(async () => {
+      await api('assignments/' + original.id + '/close', {
+        publishNow: original.delay && publishNow,
+        reason: reason.trim() || undefined,
+      })
+      await finish(original.classId, original.id, 'Đã đóng bài thực hành.')
+    })
+  }
   function save(status: Assignment['status'], duplicate = false) {
     run(async () => {
-      const checkDeadline = () => {
-        if (status === 'ARCHIVED') return
-        if (
-          (a.due && a.due <= Date.now()) ||
-          (!a.due && (status === 'ASSIGNED' || (duplicate && original.due)))
-        )
-          throw Error('Hãy chọn hạn nộp trong tương lai.')
-      }
-      if (status !== 'ARCHIVED') {
-        if (!duplicate && locked && (a.due < original.due || a.end < original.end))
+      const reopen = closed && status === 'ASSIGNED'
+      function check() {
+        if (status === 'ARCHIVED' || duplicate) return
+        const time = serverTime(state)
+        if (!locked && a.open && a.open <= time) throw Error('Mở lúc phải trong tương lai.')
+        if (locked && !reopen && (a.due < original.due || a.end < original.end))
           throw Error('Chỉ được gia hạn, không được rút ngắn thời gian nộp.')
-        checkDeadline()
+        if ((!keepDue && a.due && a.due <= time) || (!a.due && status === 'ASSIGNED'))
+          throw Error('Hãy chọn hạn nộp trong tương lai.')
         if (a.open && a.due && a.due <= a.open) throw Error('Hạn nộp phải sau giờ mở.')
-        if (a.end && (!a.due || a.end <= a.due)) throw Error('Hạn muộn phải sau hạn nộp.')
+        if (late && a.end <= time) throw Error('Hạn muộn phải trong tương lai.')
+        if (late && (!a.due || a.end <= a.due)) throw Error('Hạn muộn phải sau hạn nộp.')
         if (status === 'ASSIGNED' && !a.open) throw Error('Hãy chọn giờ mở bài.')
+        if (locked && original.delay && published(original, time))
+          throw Error('Đã công bố kết quả, không thể thay đổi lịch.')
       }
-      if (duplicate) {
-        const classroom = classes.find((c) => c.id === target)
-        if (!classroom) throw Error('Hãy chọn lớp nhận bản sao.')
-        if (
-          !(await confirmAction(
-            'Nhân bản “' + a.title + '” thành bản nháp trong lớp ' + classroom.name + '?',
-            'Nhân bản',
-          ))
-        )
-          return
-      } else if (status !== 'DRAFT') {
-        const action = status === 'ARCHIVED' ? 'Lưu trữ' : locked ? 'Gia hạn' : 'Giao bài'
-        if (!(await confirmAction(action + ' “' + a.title + '” cho toàn lớp?', action))) return
+      check()
+      if (!a.title.trim()) throw Error('Hãy nhập tên bài thực hành.')
+      if (!duplicate && status !== 'DRAFT') {
+        const action = status === 'ARCHIVED' ? 'Lưu trữ' : reopen ? 'Mở lại' : locked ? 'Gia hạn' : 'Giao bài'
+        const group = classes.find((c) => c.id === a.classId) ?? state.classroom
+        const showTime = (time: number) => localTime(time).replace('T', ' ')
+        const schedule = (item: Assignment) =>
+          'Hạn nộp ' + showTime(item.due) + (item.end ? ' · Hạn muộn ' + showTime(item.end) : '')
+        const details = [action + ' “' + a.title + '” cho lớp ' + (group?.name ?? '#' + a.classId) + '?']
+        if (status === 'ASSIGNED') {
+          details.push('Giờ Việt Nam (UTC+7) · Mở lúc ' + showTime(a.open))
+          if (locked) details.push('Lịch cũ · ' + schedule(original))
+          details.push('Lịch mới · ' + schedule(a))
+          if (locked && a.due === original.due)
+            details.push(keepDue ? 'Giữ hạn chính đã qua. Chỉ thay đổi hạn nộp muộn.' : 'Giữ nguyên hạn nộp vì hạn này vẫn hợp lệ.')
+        }
+        if (!(await confirmAction(details.join('\n'), action))) return
       }
-      checkDeadline()
-      const { id } = await api<{ id: number }>('assignments', {
-        ...a,
-        classId: duplicate ? target : a.classId,
-        status,
-        ...(duplicate ? { id: 0, title: a.title.slice(0, 170) + ' (bản sao)' } : {}),
-      })
-      await refresh()
-      allowNavigation()
-      nav('/teacher/assignments/' + id)
-      notify(duplicate ? 'Đã nhân bản bài thực hành.' : 'Đã lưu bài thực hành.')
+      check()
+      const destination = duplicate ? target : a.classId
+      const { closedAt, publishAt, closeReason, ...fields } = a
+      const { id } = reopen
+        ? await api<{ id: number }>('assignments/' + original.id + '/reopen', { due: a.due, end: a.end })
+        : await api<{ id: number }>('assignments', {
+            ...(status === 'ARCHIVED' ? original : fields),
+            classId: destination,
+            status,
+            ...(duplicate
+              ? { id: 0, title: a.title.slice(0, 170) + ' (bản sao)', open: 0, due: 0, end: 0 }
+              : {}),
+          })
+      await finish(destination, id, duplicate ? 'Đã nhân bản bài thực hành.' : 'Đã lưu bài thực hành.')
     })
   }
   const total = a.items.reduce((s, x) => s + x.max, 0)
@@ -118,7 +170,7 @@ export function AssignmentForm() {
         title={locked ? 'Thời hạn bài thực hành' : 'Soạn bài thực hành'}
         hint="Áp dụng cho toàn lớp · Giờ Việt Nam (UTC+7)"
       >
-        <Badge value={phase(a)} />
+        <Badge value={currentPhase} />
         {!locked && (
           <button disabled={busy} onClick={() => setPreview(true)}>
             Xem trước
@@ -130,46 +182,126 @@ export function AssignmentForm() {
           </button>
         )}
         {id && (
-          <button disabled={!target || busy} onClick={() => save('DRAFT', true)}>
+          <button disabled={busy} onClick={() => show('copy')}>
             Nhân bản
           </button>
         )}
       </Heading>
-      {error && <div ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>{error}</div>}
-      <label>
-        {id ? 'Lớp nhận bản sao' : 'Lớp học'}
-        <select
-          value={id ? target : a.classId}
-          disabled={!id && !!classId}
-          onChange={(e) =>
-            id ? setTarget(Number(e.target.value)) : edit({ classId: Number(e.target.value) })
-          }
+      {dialog && (
+        <Modal
+          title={dialog === 'copy' ? 'Nhân bản bài thực hành' : 'Đóng ngay bài thực hành'}
+          close={() => {
+            if (!busy) {
+              show(undefined)
+              clearError()
+            }
+          }}
         >
-          <option value={0}>Chọn lớp</option>
-          {classes.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.code} · {c.name}
-            </option>
-          ))}
-        </select>
-      </label>
+          <p>{a.title}</p>
+          {dialog === 'copy' ? (
+            <>
+              <p>Bản nháp mới không giữ lịch mở và hạn nộp cũ.</p>
+              <label>
+                Lớp nhận bản sao
+                <select value={target} onChange={(e) => setTarget(+e.target.value)}>
+                  {classes.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.code} · {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          ) : (
+            <>
+              <p>Ngừng nhận bài mới. Các lượt đã nhận vẫn được chấm. Giữ nguyên lịch gốc.</p>
+              {original.delay && (
+                <label>
+                  <input type="checkbox" checked={publishNow} onChange={(e) => publish(e.target.checked)} />
+                  Công bố ngay thay vì chờ đến {date(original.end || original.due)}
+                </label>
+              )}
+              <label>
+                Lý do (không bắt buộc)
+                <input maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+              </label>
+            </>
+          )}
+          {error}
+          <Button
+            disabled={busy || (dialog === 'copy' && !classes.some((c) => c.id === target))}
+            onClick={() => (dialog === 'copy' ? save('DRAFT', true) : closeNow())}
+          >
+            {dialog === 'copy' ? 'Nhân bản' : 'Đóng ngay'}
+          </Button>
+        </Modal>
+      )}
+      {!dialog && error && <div ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>{error}</div>}
+      {classroom ? (
+        <p>
+          Lớp học · {classroom.code} · {classroom.name}
+        </p>
+      ) : (
+        <label>
+          Lớp học
+          <select value={a.classId} onChange={(e) => edit({ classId: +e.target.value })}>
+            <option value={0}>Chọn lớp</option>
+            {classes.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.code} · {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {locked && (
+        <p className="notice">
+          {original.status === 'ARCHIVED'
+            ? 'Bài đã lưu trữ.'
+            : frozen
+              ? 'Đã công bố kết quả trì hoãn. Không thể mở lại.'
+              : closed
+                ? 'Chọn hạn mới để mở lại bài hoặc lưu trữ bài đã đóng.'
+                : 'Chỉ có thể gia hạn bài đã giao.'}
+        </p>
+      )}
       <div className="stack">
         <section className="panel stack">
           <label>
             Tên bài thực hành
             <input disabled={locked} value={a.title} onChange={(e) => edit({ title: e.target.value })} />
           </label>
+          {!locked && <small>Giờ mở và hạn nộp bắt buộc khi giao bài. Có thể để trống khi lưu nháp.</small>}
           <div className="pair">
             {(['open', 'due', 'end'] as const).map((k, i) =>
-              i === 2 && !a.end ? null : (
+              i === 2 && !late ? null : (
                 <label key={k}>
                   {['Mở lúc', 'Hạn nộp', 'Hạn muộn'][i]}
                   <input
                     type="datetime-local"
-                    disabled={locked && !i}
+                    aria-label={['Mở lúc', 'Hạn nộp', 'Hạn muộn'][i]}
+                    aria-invalid={!frozen && !!warning[k]}
+                    aria-describedby={!frozen && warning[k] ? 'warning-' + k : undefined}
+                    disabled={frozen || (locked && !i)}
+                    min={
+                      keepDue && k === 'due'
+                        ? localTime(original.due)
+                        : localTime(
+                            (Math.floor(
+                              Math.max(
+                                now,
+                                i === 1 ? a.open : i === 2 ? a.due : 0,
+                                locked && !closed ? original[k] - 1 : 0,
+                              ) / 60000,
+                            ) +
+                              1) *
+                              60000,
+                          )
+                    }
                     value={a[k] ? new Date(a[k] + 25200000).toISOString().slice(0, 16) : ''}
                     onChange={(e) => edit({ [k]: Date.parse(e.target.value + '+07:00') || 0 })}
                   />
+                  {!frozen && warning[k] && <small id={'warning-' + k}>{warning[k]}</small>}
                 </label>
               ),
             )}
@@ -188,12 +320,11 @@ export function AssignmentForm() {
             <input
               type="checkbox"
               disabled={locked}
-              checked={!!a.end}
-              onChange={(e) =>
-                edit({
-                  end: e.target.checked ? (a.due || Date.now()) + 86400000 : 0,
-                })
-              }
+              checked={late}
+              onChange={(e) => {
+                setLate(e.target.checked)
+                edit({ end: e.target.checked ? Math.max(a.due, now) + 86400000 : 0 })
+              }}
             />
             Cho nộp muộn
           </label>
@@ -346,9 +477,22 @@ export function AssignmentForm() {
       </div>
       <fieldset disabled={busy} className="row footer">
         {!locked && <button onClick={() => save('DRAFT')}>Lưu nháp</button>}
-        {phase(a) === 'Đã đóng' && <button onClick={() => save('ARCHIVED')}>Lưu trữ</button>}
-        {a.status !== 'ARCHIVED' && (
-          <Button onClick={() => save('ASSIGNED')}>{locked ? 'Gia hạn' : 'Giao bài'}</Button>
+        <button onClick={() => nav(list + (id ? '/' + original.id : ''))}>Hủy</button>
+        {canClose && (
+          <button
+            onClick={() => {
+              publish(false)
+              show('close')
+            }}
+          >
+            Đóng ngay
+          </button>
+        )}
+        {closed && <button onClick={() => save('ARCHIVED')}>Lưu trữ</button>}
+        {!frozen && (
+          <Button onClick={() => save('ASSIGNED')}>
+            {closed ? 'Mở lại' : locked ? 'Gia hạn' : 'Giao bài'}
+          </Button>
         )}
       </fieldset>
     </>

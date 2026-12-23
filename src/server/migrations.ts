@@ -10,7 +10,9 @@ export async function migrate(q: Query, seed: (q: Query) => Promise<void>) {
   const [last] = await q<{ version: number }>(
     sql`select version from schema_migrations order by version desc limit 1`,
   )
-  if (last?.version === 3) return
+  if (last?.version === 5) return
+  if (last?.version === 4) return addClassNotices(q)
+  if (last?.version === 3) return addNotices(q)
   if (last?.version === 2) return addProblemClasses(q, false)
   if (last && last.version !== 1) throw new Error('Phiên bản dữ liệu không tương thích')
   const [existing] = await q<{ count: number }>(
@@ -36,6 +38,17 @@ export async function migrate(q: Query, seed: (q: Query) => Promise<void>) {
   await addProblemClasses(q, fresh)
 }
 
+async function addNotices(q: Query) {
+  await q(sql`create table notifications (
+    id serial primary key, uid int not null references users on delete cascade,
+    category text not null, title text not null, body text not null,
+    visible_at bigint not null, seen boolean not null default false,
+    publication int references assignments on delete cascade, unique(uid,publication))`)
+  await q(sql`create index notification_inbox on notifications(uid,visible_at desc,id desc)`)
+  await q(sql`insert into schema_migrations(version) values(4)`)
+  await addClassNotices(q)
+}
+
 async function addProblemClasses(q: Query, fresh: boolean) {
   await q(sql`create table problem_classes (
     problem_id int references problems on delete cascade,
@@ -51,4 +64,13 @@ async function addProblemClasses(q: Query, fresh: boolean) {
       where data->>'status'='PUBLIC'`)
   }
   await q(sql`insert into schema_migrations(version) values(3)`)
+  await addNotices(q)
+}
+
+async function addClassNotices(q: Query) {
+  await q(sql`alter table notifications add column class_id int references classes on delete set null,
+    add column announcement boolean not null default false`)
+  await q(sql`update notifications n set class_id=a.class_id from assignments a where n.publication=a.id`)
+  await q(sql`create index class_notices on notifications(uid,class_id,visible_at desc,id desc)`)
+  await q(sql`insert into schema_migrations(version) values(5)`)
 }

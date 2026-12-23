@@ -40,7 +40,7 @@ async function create(j: Job) {
         ? process.env.PY_IMAGE
         : process.env.TOOLS_IMAGE
   if (!Image || !/^(?:[^@]+@)?sha256:[a-f0-9]{64}$/.test(Image)) throw Error('Pin runner image')
-  const files = j.language === 'cs' ? 256 : 64
+  const files = j.language === 'cs' || j.language === 'go' ? 256 : 64
   const Memory = j.snapshot.memory * 1048576
   const c = await docker.createContainer({
     Image,
@@ -150,12 +150,18 @@ export async function grade(q: Query, j: Job) {
               encode(p.solution ? program(p.solution, j.source, cpp) : j.source) +
               ' | base64 -d > ' +
               tool.file +
-              (tool.build ? ' && timeout -k 1 15 ' + tool.build : ''),
+              ' || exit 125' +
+              (tool.build ? '; timeout -k 1 15 ' + tool.build : ''),
           ],
           18000,
         )
         if (build.code || build.overflow || build.timeout || build.oom) {
-          if (!tool.build) throw Error('Unable to prepare source')
+          const infrastructure =
+            !tool.build ||
+            (build.code != null && [125, 126, 127].includes(build.code)) ||
+            (j.language === 'go' && build.code === 1 && !build.overflow && !build.timeout && !build.oom &&
+              /^go: error obtaining buildID for go tool \w+: (?:pipe2|fork\/exec [^\n]+): too many open files\s*$/.test(build.stderr))
+          if (infrastructure) return await finish(q, j, [], 'SYSTEM_ERROR')
           return await finish(
             q,
             j,

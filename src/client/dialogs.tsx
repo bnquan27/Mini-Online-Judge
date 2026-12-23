@@ -70,7 +70,7 @@ export function Dialogs() {
       )}
       {question && (
         <Modal title="Xác nhận" close={() => answer(false)}>
-          <p>{question.message}</p>
+          <p className="whitespace-pre-line wrap-anywhere">{question.message}</p>
           <div className="row">
             <button onClick={() => answer(false)}>Hủy</button>
             <button className="primary" onClick={accept}>

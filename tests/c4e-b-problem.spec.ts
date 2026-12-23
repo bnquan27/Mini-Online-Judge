@@ -85,7 +85,13 @@ test('F04 F07 mặc định riêng tư, lỗi giữ dữ liệu và lưu thành 
   await page.goto('/teacher/problems/new')
   await expect(page.getByRole('switch', { name: 'Công khai' })).not.toBeChecked()
   await page.getByLabel('Tên đề').fill('Đề mới')
-  const publish = page.getByRole('button', { name: 'Xuất bản', exact: true })
+  await page.locator('#s1 textarea').first().fill('Nội dung')
+  for (let i = 0; i < 2; i++) {
+    await page.getByRole('button', { name: 'Thêm test' }).click()
+    await page.getByRole('checkbox', { name: 'Input rỗng' }).nth(i).check()
+    await page.getByRole('textbox', { name: 'Output', exact: true }).nth(i).fill('2')
+  }
+  const publish = page.getByRole('button', { name: 'Xuất bản riêng tư', exact: true })
   const accept = page.getByRole('dialog').getByRole('button', { name: 'Xác nhận' })
   await publish.click()
   await accept.click()
@@ -101,7 +107,12 @@ test('F05 F08 xác nhận nhân bản và chỉ xóa nháp', async ({ page }) =>
   let deletes = 0
   await page.route('**/api/problems', (route) => {
     const saved = route.request().postDataJSON()
-    expect(saved).toMatchObject({ id: 0, status: 'DRAFT', publishPublic: false, title: 'Tổng số 1 (bản sao)' })
+    expect(saved).toMatchObject({
+      id: 0,
+      status: 'DRAFT',
+      publishPublic: false,
+      title: 'Tổng số 1 (bản sao)',
+    })
     expect(saved.slug).toMatch(/^tong-1-\d+$/)
     copies++
     return route.fulfill({ json: { id: 3 } })
@@ -161,10 +172,13 @@ test('F15 chấm công khai đủ tương phản ở cả hai giao diện', asyn
       const ratio = await visibility.evaluate((button) => {
         const style = getComputedStyle(button, '::before')
         const luminance = (color: string) => {
-          const [r, g, b] = color.match(/\d+/g)!.slice(0, 3).map((n) => {
-            const value = Number(n) / 255
-            return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
-          })
+          const [r, g, b] = color
+            .match(/\d+/g)!
+            .slice(0, 3)
+            .map((n) => {
+              const value = Number(n) / 255
+              return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+            })
           return 0.2126 * r + 0.7152 * g + 0.0722 * b
         }
         const dot = luminance(style.backgroundImage.match(/rgb\([^)]+\)/)![0])
@@ -175,4 +189,60 @@ test('F15 chấm công khai đủ tương phản ở cả hai giao diện', asyn
       await visibility.click()
     }
   }
+})
+
+test('F53–55 kiểm tra tên và mã trước khi xác nhận, xóa lỗi sau khi sửa', async ({ page }) => {
+  await page.goto('/teacher/problems/new')
+  const publish = page.getByRole('button', { name: 'Xuất bản riêng tư', exact: true })
+  await publish.click()
+  await expect(page.getByRole('alert')).toContainText('tên đề')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.getByLabel('Tên đề', { exact: true }).fill('Bài 1')
+  await page.getByLabel('Mã đề', { exact: true }).fill('***')
+  await publish.click()
+  await expect(page.getByRole('alert')).toContainText('Mã đề')
+  await page.getByLabel('Mã đề', { exact: true }).fill('bai-1')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('F56 Tab giữ ô nhập trên thanh lưu', async ({ page }) => {
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [768, 1024],
+    [1280, 720],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await page.goto('/teacher/problems/new')
+    await page.getByLabel('Tên đề', { exact: true }).click()
+    for (let i = 0; i < 4; i++) {
+      await page.keyboard.press('Tab')
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const rect = document.activeElement!.getBoundingClientRect()
+            return (
+              rect.bottom <= document.querySelector('.footer')!.getBoundingClientRect().top && rect.top >= 0
+            )
+          }),
+        )
+        .toBe(true)
+    }
+  }
+})
+
+test('F69 thiếu test ẩn phải dẫn về bộ test trước khi xác nhận', async ({ page }) => {
+  await page.goto('/teacher/problems/new')
+  await page.getByLabel('Tên đề', { exact: true }).fill('Đề riêng')
+  await page.locator('#s1 textarea').first().fill('Nội dung')
+  await page.getByRole('button', { name: 'Thêm test' }).click()
+  await page.getByRole('checkbox', { name: 'Input rỗng' }).check()
+  await page.getByRole('textbox', { name: 'Output', exact: true }).fill('2')
+  await page.getByRole('button', { name: /^Xuất bản/ }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('alert')).toContainText('test ẩn')
+  await expect(page.getByRole('button', { name: 'Thêm test' })).toBeFocused()
+  await page.getByRole('button', { name: 'Thêm test' }).click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(page.getByLabel('Tên đề', { exact: true })).toHaveValue('Đề riêng')
 })

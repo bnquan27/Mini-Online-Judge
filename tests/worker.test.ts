@@ -38,6 +38,7 @@ beforeAll(async () => {
   mock.list.mockImplementation(async () => [{ Id: 'test', Labels: mock.create.mock.lastCall?.[0].Labels }])
   vi.stubEnv('CPP_IMAGE', 'gcc@sha256:' + 'a'.repeat(64))
   vi.stubEnv('PY_IMAGE', 'python@sha256:' + 'b'.repeat(64))
+  vi.stubEnv('TOOLS_IMAGE', 'tools@sha256:' + 'c'.repeat(64))
   mock.remove.mockResolvedValue(undefined)
   mock.create.mockImplementation(() => {
     let oom = false
@@ -114,6 +115,17 @@ test('cleanup only removes its own project, namespace and submission after lease
   expect(JSON.parse(mock.list.mock.lastCall![0].filters).label.sort()).toEqual(
     ['oj.namespace=desktop-', 'oj.project=qa-c', 'oj.submission-id=' + job.id],
   )
+})
+test.each([
+  ['go: error obtaining buildID for go tool compile: pipe2: too many open files', 'SYSTEM_ERROR', null],
+  ['main.go:2:1: syntax error: unexpected name', 'CE', 0],
+  ['main.go:3:2: cannot use "pipe2: too many open files" as int', 'CE', 0],
+] as const)('Go build: %s', async (err, verdict, score) => {
+  mock.steps = [{ code: 1, err }]
+  const job = await submit([{ code: 0 }], 'go')
+  await grade(db.q, job)
+  const [row] = await db.q<Job>(sql`select * from submissions where id=${job.id}`)
+  expect(row).toMatchObject({ status: 'DONE', verdict, score, output: score === null ? '' : err })
 })
 test('restricted runner, partial credit and no hidden output stored', async () => {
   mock.remove.mockClear()
