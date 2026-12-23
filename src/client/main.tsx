@@ -29,7 +29,6 @@ import {
   LogOut,
   ChevronRight,
   Menu,
-  UserRound,
 } from 'lucide-react'
 import { api, catalogQuery, useApp, Brand, Context, Missing, type Data } from './ui'
 import { ClassMembers } from './members'
@@ -265,10 +264,6 @@ function App() {
           </>
         )}
       </nav>
-      <NavLink onClick={() => menu(false)} to="/profile" title="Hồ sơ cá nhân">
-        <UserRound />
-        <span>Hồ sơ cá nhân</span>
-      </NavLink>
       <button onClick={logout} title="Đăng xuất">
         <LogOut />
         <span>Đăng xuất</span>
