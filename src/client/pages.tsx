@@ -374,7 +374,10 @@ export function Grades() {
     const book = new Excel.Workbook(),
       sheet = book.addWorksheet('Bảng điểm')
     sheet.addRow([a!.title, temp ? 'Tạm thời' : 'Đã chấm', date(Date.now()) + ' UTC+7'])
-    sheet.addRow(columns)
+    sheet.addRow([...columns.slice(0, -1), 'Trạng thái lượt mới nhất'])
+    sheet.getCell(2, columns.length).note =
+      'Trạng thái tổng hợp từ lượt mới nhất của từng đề. Lượt tính điểm có thể khác theo chính sách ' +
+      (a!.last ? 'Lần cuối.' : 'Cao nhất.')
     sheet.getCell(2, columns.length - 1).note =
       'Tổng tính từ điểm chưa làm tròn của từng đề. Các ô hiển thị tối đa hai chữ số thập phân.'
     rows.forEach((r) =>
@@ -442,7 +445,15 @@ export function Grades() {
                 '—'
               )}
               {jobs
-                .filter((j) => j.aid === a.id && j.uid === r.studentId && j.pid === a.items[index].pid && j.id !== c?.submissionId && j.kind === 'SUBMIT')
+                .filter(
+                  (j) =>
+                    j.aid === a.id &&
+                    j.pid === a.items[index].pid &&
+                    j.kind === 'SUBMIT' &&
+                    j.status !== 'HELD' &&
+                    j.id !== c?.submissionId &&
+                    (j.uid === r.studentId || (!admin && j.uid === undefined && r.studentId === user.id)),
+                )
                 .map((j) => (
                   <Link key={j.id} to={'/submissions/' + j.id}>
                     Lượt khác #{j.id}{j.verdict && ' · ' + j.verdict}
