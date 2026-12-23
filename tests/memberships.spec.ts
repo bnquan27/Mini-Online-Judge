@@ -2,6 +2,19 @@ import { test, expect, type Page } from '@playwright/test'
 import Excel from 'exceljs'
 const { Workbook } = Excel
 
+test('N3 Q67 thông báo mời cũ không khẳng định lời mời còn hiệu lực', async ({ page }) => {
+  await setup(page)
+  await page.route('**/api/me', r => r.fulfill({ json: { id: 8, role: 'student', name: 'Bình', status: 'ACTIVE' } }))
+  const items = ['Lời mời đã được thu hồi', 'Bạn được mời tham gia lớp'].map((title, id) =>
+    ({ id: id + 1, category: 'class', title, body: 'CPP · Nhập môn', created: Date.now(), read: true }))
+  await page.route('**/api/notifications**', r => r.fulfill({ json: { items, total: 2, unread: 0 } }))
+  await page.goto('/notifications')
+  const invite = page.locator('section').filter({ hasText: 'Bạn được mời tham gia lớp' })
+  await expect(invite.getByRole('link')).toHaveAttribute('href', '/classes/invitations')
+  await expect(invite).toContainText('đã được xử lý hoặc thu hồi')
+  await expect(page.locator('section').filter({ hasText: 'Lời mời đã được thu hồi' }).getByRole('link')).toHaveCount(0)
+})
+
 const classroom = {
   id: 21,
   code: 'CPP',

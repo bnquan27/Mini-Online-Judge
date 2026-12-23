@@ -27,13 +27,17 @@ export function AssignmentForm() {
   const [reason, setReason] = useState('')
   const [publishNow, publish] = useState(false)
   const [late, setLate] = useState(!!original.end)
+  const [editingTimes, setEditingTimes] = useState<Record<string, string>>({})
+  const [incomplete, setIncomplete] = useState<Record<string, boolean>>({})
+  const searchProblems = useRef<HTMLInputElement>(null)
+  const unfinished = Object.values(incomplete).some(Boolean)
   const [a, set] = useState(original),
     [query, search] = useState(''),
     [page, setPage] = useState(1),
     [preview, setPreview] = useState(false),
     drag = useRef(0)
   const { busy, run, error, clearError } = useAction()
-  const allowNavigation = useDirty(JSON.stringify(a) !== JSON.stringify(original))
+  const allowNavigation = useDirty(unfinished || JSON.stringify(a) !== JSON.stringify(original))
   if (id && (!original.id || (classId && original.classId !== Number(classId)))) return <Missing />
   if (preview) return <AssignmentDetail a={a} onBack={() => setPreview(false)} />
   const locked = a.status !== 'DRAFT'
@@ -108,6 +112,7 @@ export function AssignmentForm() {
       const reopen = closed && status === 'ASSIGNED'
       function check() {
         if (status === 'ARCHIVED' || duplicate) return
+        if (unfinished) throw Error('Hãy nhập đủ ngày và giờ hoặc xóa phần đang nhập dở.')
         const time = serverTime(state)
         if (!locked && a.open && a.open <= time) throw Error('Mở lúc phải trong tương lai.')
         if (locked && !reopen && (a.due < original.due || a.end < original.end))
@@ -123,6 +128,10 @@ export function AssignmentForm() {
       }
       check()
       if (!a.title.trim()) throw Error('Hãy nhập tên bài thực hành.')
+      if (!locked && status === 'ASSIGNED' && !a.items.length) {
+        searchProblems.current?.focus()
+        throw Error('Hãy chọn ít nhất một đề trước khi giao bài.')
+      }
       if (!duplicate && status !== 'DRAFT') {
         const action = status === 'ARCHIVED' ? 'Lưu trữ' : reopen ? 'Mở lại' : locked ? 'Gia hạn' : 'Giao bài'
         const group = classes.find((c) => c.id === a.classId) ?? state.classroom
@@ -172,7 +181,7 @@ export function AssignmentForm() {
       >
         <Badge value={currentPhase} />
         {!locked && (
-          <button disabled={busy} onClick={() => setPreview(true)}>
+          <button disabled={busy || unfinished} onClick={() => setPreview(true)}>
             Xem trước
           </button>
         )}
@@ -261,7 +270,9 @@ export function AssignmentForm() {
             : frozen
               ? 'Đã công bố kết quả trì hoãn. Không thể mở lại.'
               : closed
-                ? 'Chọn hạn mới để mở lại bài hoặc lưu trữ bài đã đóng.'
+                ? original.due > now
+                  ? 'Bạn có thể giữ nguyên hạn nộp còn hiệu lực hoặc chọn hạn khác để mở lại bài.'
+                  : 'Chọn hạn nộp trong tương lai để mở lại bài. Nếu có hạn muộn, hãy đặt sau hạn nộp.'
                 : 'Chỉ có thể gia hạn bài đã giao.'}
         </p>
       )}
@@ -283,7 +294,14 @@ export function AssignmentForm() {
                     aria-invalid={!frozen && !!warning[k]}
                     aria-describedby={!frozen && warning[k] ? 'warning-' + k : undefined}
                     disabled={frozen || (locked && !i)}
-                    min={
+                    onFocus={e => setEditingTimes({ ...editingTimes, [k]: e.currentTarget.min })}
+                    onBlur={e => {
+                      const partial = e.currentTarget.validity.badInput
+                      setIncomplete({ ...incomplete, [k]: partial })
+                      if (!partial) setEditingTimes({ ...editingTimes, [k]: '' })
+                    }}
+                    onKeyUp={e => setIncomplete({ ...incomplete, [k]: e.currentTarget.validity.badInput })}
+                    min={editingTimes[k] || (
                       keepDue && k === 'due'
                         ? localTime(original.due)
                         : localTime(
@@ -297,9 +315,13 @@ export function AssignmentForm() {
                               1) *
                               60000,
                           )
-                    }
-                    value={a[k] ? new Date(a[k] + 25200000).toISOString().slice(0, 16) : ''}
-                    onChange={(e) => edit({ [k]: Date.parse(e.target.value + '+07:00') || 0 })}
+                    )}
+                    defaultValue={localTime(a[k])}
+                    onInput={e => {
+                      const field = e.currentTarget
+                      setIncomplete({ ...incomplete, [k]: field.validity.badInput })
+                      if (!field.validity.badInput) edit({ [k]: field.value ? Date.parse(field.value + '+07:00') : 0 })
+                    }}
                   />
                   {!frozen && warning[k] && <small id={'warning-' + k}>{warning[k]}</small>}
                 </label>
@@ -323,6 +345,8 @@ export function AssignmentForm() {
               checked={late}
               onChange={(e) => {
                 setLate(e.target.checked)
+                setIncomplete({ ...incomplete, end: false })
+                setEditingTimes({ ...editingTimes, end: '' })
                 edit({ end: e.target.checked ? Math.max(a.due, now) + 86400000 : 0 })
               }}
             />
@@ -431,6 +455,7 @@ export function AssignmentForm() {
           {!locked && (
             <>
               <input
+                ref={searchProblems}
                 placeholder="Tìm đề đã xuất bản"
                 value={query}
                 onChange={(e) => {
@@ -475,7 +500,7 @@ export function AssignmentForm() {
           )}
         </fieldset>
       </div>
-      <fieldset disabled={busy} className="row footer">
+      <fieldset disabled={busy} className="row footer assignmentActions">
         {!locked && <button onClick={() => save('DRAFT')}>Lưu nháp</button>}
         <button onClick={() => nav(list + (id ? '/' + original.id : ''))}>Hủy</button>
         {canClose && (

@@ -893,6 +893,11 @@ tr:hover td {
   bottom: 0;
   justify-content: flex-end;
 }
+@media (max-height: 660px) {
+  .footer.assignmentActions {
+    position: static;
+  }
+}
 .stickyNav {
   top: 64px;
 }

@@ -107,10 +107,63 @@ test('F05 xóa nháp thành công về danh sách bài của lớp', async ({ pa
   await expect(page).toHaveURL(/\/teacher\/classes\/1\/assignments$/)
 })
 
+test('N3 B13-14 thiếu đề chỉ lưu được nháp', async ({ page }) => {
+  const writes = await edit(page)
+  await page.getByRole('button', { name: 'Giao bài' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('alert')).toContainText('ít nhất một đề')
+  await expect(page.getByPlaceholder('Tìm đề đã xuất bản')).toBeFocused()
+  expect(writes).toHaveLength(0)
+  await page.getByRole('button', { name: 'Lưu nháp' }).click()
+  await expect.poll(() => writes.length).toBe(1)
+  expect(JSON.parse(writes[0]).status).toBe('DRAFT')
+})
+
+test('N3 Q50 đóng sớm vẫn giữ được hạn hợp lệ', async ({ page }) => {
+  await edit(page, { status: 'ASSIGNED', open: Date.now() - 60000, closedAt: Date.now() - 1000 })
+  await expect(page.getByText(/có thể giữ nguyên hạn/i)).toBeVisible()
+  await page.getByRole('button', { name: 'Mở lại' }).click()
+  await expect(page.getByRole('dialog')).toContainText('Giữ nguyên hạn nộp')
+})
+
+test('N3 FOCUS-150 thanh thao tác không che ô Mở lúc khi Tab', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 640 })
+  await edit(page, { id: 0 })
+  const title = page.getByLabel('Tên bài thực hành')
+  await title.fill('Bài mới')
+  await page.getByRole('button', { name: 'Giao bài' }).click()
+  await title.click()
+  await page.keyboard.press('Tab')
+  const open = page.getByLabel('Mở lúc')
+  await expect(open).toBeFocused()
+  await expect.poll(() => open.evaluate(el => {
+    const box = el.getBoundingClientRect()
+    return box.bottom <= innerHeight && document.elementFromPoint(box.x + 8, box.bottom - 2) === el
+  })).toBe(true)
+})
+
+test('N3 DATE-01 giữ ngày nhập dở qua phút và chặn lưu thiếu giờ', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-23T12:00:30Z') })
+  const writes = await edit(page, { id: 0 })
+  await page.getByLabel('Tên bài thực hành').fill('Nhập dở')
+  await page.keyboard.press('Tab')
+  const open = page.getByLabel('Mở lúc')
+  await expect(open).toBeFocused()
+  await page.keyboard.type('0809')
+  const partial = () => open.evaluate((el: HTMLInputElement) => el.validity.badInput)
+  expect(await partial()).toBe(true)
+  await page.clock.fastForward(65000)
+  await page.getByLabel('Tên bài thực hành').fill('Đổi tên')
+  expect(await partial()).toBe(true)
+  await page.getByRole('button', { name: 'Lưu nháp' }).click()
+  await expect(page.getByRole('alert')).toContainText('nhập đủ')
+  expect(writes).toHaveLength(0)
+})
+
 test('F09 giờ mở trôi qua khi đang xác nhận giao bài', async ({ page }) => {
   const now = Date.now()
   await page.clock.setFixedTime(now)
-  const writes = await edit(page, { open: now + 60000, due: now + 120000 })
+  const writes = await edit(page, { open: now + 60000, due: now + 120000, items: [{ pid: 1, max: 10 }] })
   await page.getByRole('button', { name: 'Giao bài' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()

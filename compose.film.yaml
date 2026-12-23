@@ -1,0 +1,7 @@
+networks:
+  default:
+    ipam:
+      config: [{subnet: 10.247.74.0/28}]
+  suggestions:
+    ipam:
+      config: [{subnet: 10.247.74.16/28}]

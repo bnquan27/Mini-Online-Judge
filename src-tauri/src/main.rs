@@ -11,10 +11,10 @@ use std::{
 };
 use tauri::{webview::PageLoadEvent, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
-const APP: &str = "http://localhost:3030";
+const APP: &str = "http://localhost:3049";
 
 const CPP: &str = "gcc@sha256:5e927c284bf55a7dc796262e311a0703344f62f41f5621eb56843111b1d37e15";
-const PY: &str = "python@sha256:1b8094cc701da0a33fd11d116719b6e109cb7f411396ded3e325c0a7af06669d";
+const PY: &str = "python@sha256:e7eb637a371cde6969075753238611dfda78dc9eeea4b5790708ebf4f1addee7";
 
 fn start(window: &WebviewWindow) -> Result<(), Box<dyn std::error::Error>> {
     let log_dir = window.path().app_log_dir()?;
@@ -61,8 +61,8 @@ fn launch(window: &WebviewWindow, log: &File) -> Result<(), Box<dyn std::error::
             .current_dir(&runtime)
             .creation_flags(0x08000000)
             .env("PATH", &path)
-            .env("COMPOSE_PROJECT_NAME", "mini-judge-desktop")
-            .env("APP_PORT", "3030")
+            .env("COMPOSE_PROJECT_NAME", "mjfilmwin")
+            .env("APP_PORT", "3049")
             .env("LOCAL_DEMO", "true")
             .env("CPP_IMAGE", CPP)
             .env("PY_IMAGE", PY)
@@ -132,15 +132,15 @@ fn launch(window: &WebviewWindow, log: &File) -> Result<(), Box<dyn std::error::
         }
         std::thread::sleep(Duration::from_millis(500));
     }
-    Err(io::Error::other("Máy chủ chưa phản hồi trên cổng 3030").into())
+    Err(io::Error::other("Máy chủ chưa phản hồi trên cổng 3049").into())
 }
 
 fn ready() -> bool {
     let probe = || -> io::Result<bool> {
         let timeout = Duration::from_secs(1);
-        let mut stream = TcpStream::connect_timeout(&([127, 0, 0, 1], 3030).into(), timeout)?;
+        let mut stream = TcpStream::connect_timeout(&([127, 0, 0, 1], 3049).into(), timeout)?;
         stream.set_read_timeout(Some(timeout))?;
-        stream.write_all(b"GET / HTTP/1.1\r\nHost: localhost:3030\r\nConnection: close\r\n\r\n")?;
+        stream.write_all(b"GET / HTTP/1.1\r\nHost: localhost:3049\r\nConnection: close\r\n\r\n")?;
         let mut response = [0; 12];
         stream.read_exact(&mut response)?;
         Ok(&response == b"HTTP/1.1 200")
@@ -169,7 +169,7 @@ fn main() {
                         std::thread::spawn(move || {
                             if let Err(error) = start(&window) {
                                 let detail = serde_json::to_string(&error.to_string()).unwrap();
-                                let _ = window.eval(format!("document.querySelector('strong').textContent='Không thể mở Mini Judge'; document.querySelector('progress').hidden=true; document.querySelector('p').textContent='Kiểm tra Docker Desktop (Linux containers) và cổng 3030 rồi thử lại.';document.querySelector('pre').textContent={detail};document.querySelector('a').hidden=false"));
+                                let _ = window.eval(format!("document.querySelector('strong').textContent='Không thể mở Mini Judge'; document.querySelector('progress').hidden=true; document.querySelector('p').textContent='Kiểm tra Docker Desktop (Linux containers) và cổng 3049 rồi thử lại.';document.querySelector('pre').textContent={detail};document.querySelector('a').hidden=false"));
                             }
                         });
                     }
