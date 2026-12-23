@@ -47,7 +47,11 @@ function useJob(id?: number) {
           delay = Math.min(2000, delay * 2)
         } else void refresh()
       } catch (e) {
-        if (active) err((e as Error).message)
+        if (active) {
+          set(undefined)
+          err((e as Error).message)
+          void refresh()
+        }
       }
     }
     if (id) void poll()
@@ -120,7 +124,7 @@ function Results({ j }: { j: Detail }) {
         ) : (
           <details key={r.index} open={j.kind === 'RUN' || r.verdict !== 'AC'}>
             <summary>
-              #{r.index} · {r.verdict} · {r.ms} ms {r.kb ? ' · ' + r.kb + ' KB' : ''}{' '}
+              #{r.index} · {r.verdict} · {r.ms} ms {r.kb ? ' · Đỉnh RAM tích lũy của container (gồm biên dịch) ' + r.kb + ' KiB' : ''}{' '}
               {r.verdict === 'TLE' && ' · Giới hạn ' + j.time * multiplier(j.language) + ' ms'}
             </summary>
             <div className="diff">
@@ -221,7 +225,7 @@ export default function Workspace({ toggle }: { toggle: ReactNode }) {
   return <Solve key={[aid, pid, ...languages].join('.')} p={{ ...p, languages }} a={a} toggle={toggle} />
 }
 function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode }) {
-  const { base, user, jobs, assignments, refresh, admin, offline } = useApp()
+  const { base, user, jobs, assignments, refresh, admin, offline, attemptsUsed } = useApp()
   const key = ['judge', user.id, a?.id || 0, p.id].join('.')
   const restored = p.languages.includes(history.state?.usr?.language) ? history.state.usr : undefined
   const [language, choose] = useState<Language>(
@@ -266,7 +270,7 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
   const { run, error, busy } = useAction()
   const mobile = width < 768
   const pending = busy || (!!jobId && !failure && (!job || ['PENDING', 'RUNNING'].includes(job.status)))
-  const remaining = a?.limit ? a.limit - mine.filter((j) => j.verdict !== 'SYSTEM_ERROR').length : Infinity
+  const remaining = a?.limit ? a.limit - (attemptsUsed[a.id]?.[p.id] ?? 0) : Infinity
   const late = !!a && now >= a.due,
     closed = !!a && now >= (a.end || a.due)
   const associated = assignments.find(

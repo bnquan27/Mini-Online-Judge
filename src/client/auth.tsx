@@ -3,21 +3,13 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Eye, EyeOff, ArrowRight, Clock3, LockKeyhole, Mail } from 'lucide-react'
 import { api, Brand, Button, useAction } from './ui'
 import { labels, type User } from '../shared/model'
-export function Auth({
-  u,
-  refresh,
-  logout,
-}: {
-  u?: User
-  refresh: () => Promise<void>
-  logout: () => void
-}) {
+export function Auth({ u, refresh, logout }: { u?: User; refresh: () => Promise<void>; logout: () => void }) {
   const path = useLocation().pathname,
     nav = useNavigate()
   const register = !u && path === '/register',
     change = u && (u.temporary || path === '/change-password') && u.status === 'ACTIVE',
-    rejected = u?.status === 'REJECTED',
     status = u && !change
+  const [instructor, setInstructor] = useState(false)
   const [show, toggle] = useState(false)
   const [spaceWarning, warn] = useState(false)
   const { busy, run, error, field, clearError } = useAction()
@@ -40,18 +32,10 @@ export function Auth({
             e.preventDefault()
             const b = Object.fromEntries(new FormData(e.currentTarget))
             const secret = String(b.password ?? '')
+            delete b.repeat
             warn(!u && !register && secret.trim() !== secret)
             run(async () => {
-              await api(
-                rejected
-                  ? 'profile'
-                  : change
-                    ? 'password'
-                    : register
-                      ? 'auth/register'
-                      : 'auth/login',
-                b,
-              )
+              await api(change ? 'password' : register ? 'auth/register' : 'auth/login', b)
               nav('/', { replace: true })
               await refresh()
             })
@@ -72,36 +56,47 @@ export function Auth({
               {change
                 ? 'Dùng mật khẩu mới để đăng nhập lại.'
                 : status
-                  ? rejected
-                    ? u.reason || 'Cập nhật và gửi lại thông tin.'
-                    : 'Giảng viên sẽ xét duyệt yêu cầu của bạn.'
+                  ? 'Tài khoản không khả dụng. Vui lòng đăng nhập lại.'
                   : register
-                    ? 'Gửi thông tin để giảng viên xét duyệt.'
+                    ? 'Bạn có thể sử dụng tài khoản ngay sau khi đăng ký.'
                     : 'Đăng nhập để tiếp tục luyện tập và làm bài.'}
             </p>
           </div>
-          {(register || rejected) && (
+          {register && (
             <>
               <label>
-                Mã số sinh viên
+                Vai trò
+                <select
+                  name="role"
+                  value={instructor ? 'instructor' : 'student'}
+                  onChange={(e) => {
+                    setInstructor(e.target.value === 'instructor')
+                    clearError()
+                  }}
+                >
+                  <option value="student">Sinh viên</option>
+                  <option value="instructor">Giảng viên</option>
+                </select>
+              </label>
+              <label>
+                {instructor ? 'Mã giảng viên (không bắt buộc)' : 'Mã số sinh viên'}
                 <input
-                  required
+                  key={String(instructor)}
+                  required={!instructor}
                   name="code"
                   {...invalid('code')}
-                  defaultValue={u?.code}
-                  readOnly={!!u}
                   pattern={'[a-zA-Z0-9_\\-]{1,30}'}
                 />
               </label>
               {feedback('code')}
               <label>
                 Họ và tên
-                <input required minLength={2} defaultValue={u?.name} name="name" {...invalid('name')} />
+                <input required minLength={2} name="name" {...invalid('name')} />
               </label>
               {feedback('name')}
             </>
           )}
-          {(!u || rejected) && (
+          {!u && (
             <label>
               Email
               <div className="field">
@@ -112,7 +107,6 @@ export function Auth({
                   name="email"
                   {...invalid('email')}
                   autoComplete="email"
-                  defaultValue={u?.email}
                   placeholder="ban@example.com"
                 />
               </div>
@@ -120,86 +114,83 @@ export function Auth({
           )}
           {feedback('email')}
           {(!u || change) &&
-            [...(change ? ['old'] : []), 'password', ...(register || change ? ['repeat'] : [])].map(
-              (k) => (
-                <label key={k}>
-                  {k === 'old'
-                    ? 'Mật khẩu hiện tại'
-                    : k === 'repeat'
-                      ? 'Xác nhận mật khẩu'
-                      : change
-                        ? 'Mật khẩu mới'
-                        : 'Mật khẩu'}
-                  <div className="field">
-                    <LockKeyhole />
-                    <input
-                      required
-                      minLength={8}
-                      maxLength={128}
-                      type={show ? 'text' : 'password'}
-                      placeholder="Tối thiểu 8 ký tự"
-                      name={k}
-                      {...invalid(k)}
-                      autoComplete={k === 'old' || (!register && !change) ? 'current-password' : 'new-password'}
-                      onInput={(e) => {
-                        const f = e.currentTarget.form!
-                        const repeat = f.elements.namedItem('repeat') as HTMLInputElement
-                        repeat?.setCustomValidity(
-                          repeat.value !== f.password.value ? 'Mật khẩu chưa khớp.' : '',
-                        )
-                      }}
-                    />
-                    {k === 'password' && (
-                      <button
-                        type="button"
-                        aria-label="Hiện hoặc ẩn mật khẩu"
-                        onClick={() => toggle(!show)}
-                      >
-                        {show ? <EyeOff /> : <Eye />}
-                      </button>
-                    )}
-                  </div>
-                </label>
-              ),
-            )}
+            [...(change ? ['old'] : []), 'password', ...(register || change ? ['repeat'] : [])].map((k) => (
+              <label key={k}>
+                {k === 'old'
+                  ? 'Mật khẩu hiện tại'
+                  : k === 'repeat'
+                    ? 'Xác nhận mật khẩu'
+                    : change
+                      ? 'Mật khẩu mới'
+                      : 'Mật khẩu'}
+                <div className="field">
+                  <LockKeyhole />
+                  <input
+                    required
+                    minLength={8}
+                    maxLength={128}
+                    type={show ? 'text' : 'password'}
+                    placeholder="Tối thiểu 8 ký tự"
+                    name={k}
+                    {...invalid(k)}
+                    autoComplete={k === 'old' || (!register && !change) ? 'current-password' : 'new-password'}
+                    onInput={(e) => {
+                      const f = e.currentTarget.form!
+                      const repeat = f.elements.namedItem('repeat') as HTMLInputElement
+                      repeat?.setCustomValidity(
+                        repeat.value !== f.password.value ? 'Mật khẩu chưa khớp.' : '',
+                      )
+                    }}
+                  />
+                  {k === 'password' && (
+                    <button type="button" aria-label="Hiện hoặc ẩn mật khẩu" onClick={() => toggle(!show)}>
+                      {show ? <EyeOff /> : <Eye />}
+                    </button>
+                  )}
+                </div>
+              </label>
+            ))}
           {feedback('password')}
           {error && spaceWarning ? (
-            <p role="alert">Mật khẩu có khoảng trắng ở đầu hoặc cuối. Hãy kiểm tra lại trước khi đăng nhập.</p>
-          ) : !field && error}
-          {(!status || rejected) && (
+            <p role="alert">
+              Mật khẩu có khoảng trắng ở đầu hoặc cuối. Hãy kiểm tra lại trước khi đăng nhập.
+            </p>
+          ) : (
+            !field && error
+          )}
+          {!status && (
             <Button disabled={busy}>
-              {busy
-                ? 'Đang xử lý…'
-                : change
-                  ? 'Đổi mật khẩu'
-                  : rejected
-                    ? 'Gửi lại yêu cầu'
-                    : register
-                      ? 'Đăng ký'
-                      : 'Đăng nhập'}
+              {busy ? 'Đang xử lý…' : change ? 'Đổi mật khẩu' : register ? 'Đăng ký' : 'Đăng nhập'}
               <ArrowRight />
             </Button>
           )}
-          {import.meta.env.VITE_LOCAL_DEMO === 'true' && location.hostname === 'localhost' && !u && !register && (
-            <fieldset className="demoAccounts" disabled={busy}>
-              <legend>Điền sẵn tài khoản demo</legend>
-              <div className="pair">
-                {(['student', 'teacher'] as const).map((role) => (
-                  <button key={role} type="button" onClick={(event) => {
-                    const form = event.currentTarget.form!
-                    form.email.value = role + '@demo.vn'
-                    form.password.value = 'MiniJudge@123'
-                    toggle(false)
-                    clearError()
-                    warn(false)
-                    form.querySelector<HTMLButtonElement>('button.primary')?.focus()
-                  }}>
-                    {role === 'student' ? 'Sinh viên' : 'Giảng viên'}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-          )}
+          {import.meta.env.VITE_LOCAL_DEMO === 'true' &&
+            location.hostname === 'localhost' &&
+            !u &&
+            !register && (
+              <fieldset className="demoAccounts" disabled={busy}>
+                <legend>Điền sẵn tài khoản demo</legend>
+                <div className="pair">
+                  {(['student', 'teacher'] as const).map((role) => (
+                    <button
+                      key={role}
+                      type="button"
+                      onClick={(event) => {
+                        const form = event.currentTarget.form!
+                        form.email.value = role + '@demo.vn'
+                        form.password.value = 'MiniJudge@123'
+                        toggle(false)
+                        clearError()
+                        warn(false)
+                        form.querySelector<HTMLButtonElement>('button.primary')?.focus()
+                      }}
+                    >
+                      {role === 'student' ? 'Sinh viên' : 'Giảng viên'}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            )}
           {!u ? (
             <p className="text-center">
               {register ? 'Đã có tài khoản? ' : 'Chưa có tài khoản? '}

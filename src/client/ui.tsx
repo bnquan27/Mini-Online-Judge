@@ -11,11 +11,18 @@ import { Search, ChevronLeft, ChevronRight, Inbox, Terminal, X } from 'lucide-re
 import { cva } from 'class-variance-authority'
 import * as Dialog from '@radix-ui/react-dialog'
 import { labels, type User, type Problem, type Assignment, type Job } from '../shared/model'
+import type { ClassData, ClassSummary } from '../shared/classes'
+export type { ClassSummary }
 export type Data = {
+  attemptsUsed: ClassData['attemptsUsed']
+  classroom?: ClassData['classroom']
+  classes?: Pick<ClassSummary, 'id' | 'name' | 'code' | 'status'>[]
+  invitationCount?: number
+  requestCount?: number
   offline: boolean
   now: number
   users: User[]
-  problems: Problem[]
+  problems: (Problem & { ownerId?: number | null })[]
   assignments: Assignment[]
   jobs: Job[]
   ranks: Record<string, { name: string; rank: number; self: boolean; values: number[] }[]>
@@ -317,6 +324,75 @@ export function Grid<T>({
           </button>
         </div>
       )}
+    </div>
+  )
+}
+
+export function useClassQuery<T>(path: string) {
+  const { user, now } = useApp()
+  const key = user.id + ':' + path
+  const [state, set] = useState<{ key: string; value?: T; error?: string }>()
+  const [version, reload] = useState(0)
+  useEffect(() => {
+    let current = true
+    if (path)
+      api<T>(path).then(
+        (value) => {
+          if (current) set({ key, value })
+        },
+        (e) => {
+          if (current) set({ key, error: e.message })
+        },
+      )
+    return () => {
+      current = false
+    }
+  }, [key, path, now, version])
+  return {
+    value: state?.key === key ? state.value : undefined,
+    error: state?.key === key ? state.error : undefined,
+    retry: () => reload((v) => v + 1),
+  }
+}
+
+export function ClassLoad({ error, retry }: { error?: string; retry: () => void }) {
+  return error ? (
+    <Empty>
+      <p role="alert">{error}</p>
+      <Button onClick={retry}>Thử lại</Button>
+    </Empty>
+  ) : (
+    <div className="loading" aria-label="Đang tải" />
+  )
+}
+
+export type ResultPage<T> = { items: T[]; total: number; page: number; pageSize: number }
+export function ClassPager({
+  page,
+  pageSize,
+  total,
+  onPage,
+}: {
+  page: number
+  pageSize: number
+  total: number
+  onPage: (p: number) => void
+}) {
+  return total <= pageSize && page === 1 ? null : (
+    <div className="row">
+      <Button variant="outline" disabled={page === 1} onClick={() => onPage(page - 1)}>
+        Trang trước
+      </Button>
+      <span>
+        Trang {page} / {Math.max(1, Math.ceil(total / pageSize))}
+      </span>
+      <Button
+        variant="outline"
+        disabled={page * pageSize >= total}
+        onClick={() => onPage(page + 1)}
+      >
+        Trang sau
+      </Button>
     </div>
   )
 }

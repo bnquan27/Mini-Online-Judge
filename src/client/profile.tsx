@@ -61,7 +61,8 @@ export function Profile() {
             </div>
             <h2>{user.name}</h2>
             <p className="profileSub">
-              {user.code} · {roleLabel}
+              {user.code && `${user.code} · `}
+              {roleLabel}
             </p>
             <div className="profileBadges">
               <Badge value={user.status} />
@@ -78,7 +79,7 @@ export function Profile() {
                 <Hash />
                 {codeLabel}
               </dt>
-              <dd className="mono">{user.code}</dd>
+              <dd className="mono">{user.code || 'Chưa cung cấp'}</dd>
             </div>
             <div>
               <dt>

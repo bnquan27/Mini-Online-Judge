@@ -1,9 +1,9 @@
 import { languages } from '../shared/languages'
 import { useState, useEffect, useRef } from 'react'
-import { useNavigate, useParams, Link } from 'react-router-dom'
+import { useNavigate, useParams, Link, Navigate } from 'react-router-dom'
 import { Plus, Copy, Trash2, GripVertical, ArrowUp } from 'lucide-react'
-import { initialProblem, scoreText, lang, labels, type User, type Problem } from '../shared/model'
-import { api, Heading, Grid, Badge, Modal, useApp, useAction, Missing, Button } from './ui'
+import { initialProblem, scoreText, lang, labels, type Problem } from '../shared/model'
+import { api, Heading, Badge, useApp, useAction, Missing, Button } from './ui'
 import { Statement } from './markdown'
 export function useDirty(dirty: boolean) {
   useEffect(() => {
@@ -26,231 +26,8 @@ export function useDirty(dirty: boolean) {
     }
   }, [dirty])
 }
-const blank = {
-  id: 0,
-  code: '',
-  name: '',
-  email: '',
-  status: '',
-  role: 'student',
-  temporary: false,
-}
 export function Students() {
-  const { users, refresh } = useApp(),
-    [edit, set] = useState<User>(),
-    [temps, show] = useState<string[]>([]),
-    [selected, pick] = useState<number[]>([]),
-    [preview, upload] = useState<User[]>([])
-  const { run, busy, error } = useAction()
-  function save(action: string, list = edit ? [edit] : []) {
-    if (action !== 'edit' && !confirm('Xác nhận thao tác cho ' + list.length + ' sinh viên?')) return
-    run(async () => {
-      const issued: string[] = []
-      const conflicts: User[] = []
-      try {
-        for (const v of list) {
-          try {
-            const { temp } = await api<{ temp?: string }>('users', {
-              ...v,
-              action,
-            })
-            if (temp) issued.push(v.code + ' · ' + temp)
-          } catch (error) {
-            if (
-              !preview.length ||
-              action !== 'create' ||
-              !(error instanceof Error && 'status' in error && error.status === 409)
-            )
-              throw error
-            conflicts.push(v)
-          }
-        }
-        set(undefined)
-        pick([])
-        upload(conflicts)
-      } finally {
-        show(issued)
-        await refresh()
-      }
-    })
-  }
-  function issue(v: User, i: number) {
-    if (
-      users.some((u) => u.code === v.code || u.email === v.email) ||
-      preview.slice(0, i).some((u) => u.code === v.code || u.email === v.email)
-    )
-      return 'Trùng MSSV hoặc email'
-    return /^[a-zA-Z0-9_-]{1,30}$/.test(v.code) && v.name.length >= 2 && /^\S+@\S+\.\w+$/.test(v.email)
-      ? ''
-      : 'Kiểm tra dữ liệu'
-  }
-  return (
-    <>
-      <Heading title="Sinh viên" hint="Quản lý tài khoản và yêu cầu tham gia lớp.">
-        <button
-          onClick={() =>
-            run(async () => {
-              const { Workbook } = await import('exceljs'),
-                book = new Workbook()
-              const sheet = book.addWorksheet('Sinh viên')
-              sheet.addRow(['MSSV', 'Họ tên', 'Email'])
-              sheet.getColumn(1).numFmt = '@'
-              const link = document.createElement('a')
-              link.download = 'sinh-vien.xlsx'
-              link.href = URL.createObjectURL(new Blob([await book.xlsx.writeBuffer()]))
-              link.click()
-              setTimeout(() => URL.revokeObjectURL(link.href), 2000)
-            })
-          }
-        >
-          Tải mẫu
-        </button>
-        <label className="button">
-          Nhập Excel
-          <input
-            hidden
-            type="file"
-            accept=".xlsx"
-            onChange={(e) => {
-              const file = e.target.files?.[0]
-              if (file)
-                run(async () => {
-                  const { Workbook } = await import('exceljs'),
-                    book = new Workbook()
-                  await book.xlsx.load(await file.arrayBuffer())
-                  const rows: User[] = []
-                  book.worksheets[0].eachRow((row, n) => {
-                    if (n > 1)
-                      rows.push({
-                        ...blank,
-                        code: row.getCell(1).text.trim(),
-                        name: row.getCell(2).text.trim(),
-                        email: row.getCell(3).text.trim().toLowerCase(),
-                      })
-                  })
-                  if (!rows.length) throw Error('Tệp trống.')
-                  upload(rows)
-                })
-              e.target.value = ''
-            }}
-          />
-        </label>
-        <Button onClick={() => set(blank)}>
-          <Plus />
-          Thêm sinh viên
-        </Button>
-      </Heading>
-      {!edit && error}
-      {!!selected.length && (
-        <button
-          disabled={busy}
-          onClick={() =>
-            save(
-              'approve',
-              users.filter((u) => selected.includes(u.id)),
-            )
-          }
-        >
-          Duyệt {selected.length} yêu cầu
-        </button>
-      )}
-      <Grid
-        items={users}
-        columns={['', 'MSSV', 'Họ tên', 'Email', 'Trạng thái', '']}
-        filters={{ 'Trạng thái': (u) => u.status }}
-        search={(u) => u.code + u.name + u.email}
-        render={(u) => [
-          u.status === 'PENDING' && (
-            <input
-              aria-label={'Chọn ' + u.name}
-              type="checkbox"
-              checked={selected.includes(u.id)}
-              onChange={(e) =>
-                pick(e.target.checked ? [...selected, u.id] : selected.filter((x) => x !== u.id))
-              }
-            />
-          ),
-          u.code,
-          u.name,
-          u.email,
-          <Badge value={u.status} />,
-          <button onClick={() => set(u)}>Chi tiết</button>,
-        ]}
-      />
-      {edit && (
-        <Modal title={edit.id ? 'Thông tin sinh viên' : 'Thêm sinh viên'} close={() => set(undefined)}>
-          <form
-            className="stack"
-            onSubmit={(e) => {
-              e.preventDefault()
-              save(edit.id ? 'edit' : 'create')
-            }}
-          >
-            {(['code', 'name', 'email'] as const).map((k, i) => (
-              <label key={k}>
-                {['MSSV', 'Họ tên', 'Email'][i]}
-                <input
-                  required
-                  type={i === 2 ? 'email' : 'text'}
-                  value={edit[k]}
-                  onChange={(e) => set({ ...edit, [k]: e.target.value })}
-                />
-              </label>
-            ))}
-            {edit.status === 'PENDING' && (
-              <label>
-                Lý do từ chối
-                <input onChange={(e) => set({ ...edit, reason: e.target.value })} />
-              </label>
-            )}
-            {error}
-            <fieldset className="row" disabled={busy}>
-              <Button>Lưu</Button>
-              {Object.entries(
-                edit.status === 'PENDING'
-                  ? { approve: 'Duyệt', reject: 'Từ chối' }
-                  : edit.status === 'ACTIVE'
-                    ? { lock: 'Khóa', reset: 'Đặt lại mật khẩu' }
-                    : edit.status === 'LOCKED'
-                      ? { unlock: 'Mở khóa' }
-                      : {},
-              ).map(([k, v]) => (
-                <button key={k} type="button" onClick={() => save(k)}>
-                  {v}
-                </button>
-              ))}
-            </fieldset>
-          </form>
-        </Modal>
-      )}
-      {preview.length > 0 && !temps.length && (
-        <Modal title="Xem trước" close={() => upload([])}>
-          {preview.map((u, i) => (
-            <p key={i}>
-              {i + 2}. {u.code} · {u.name} · {u.email} · {issue(u, i) || 'Hợp lệ'}
-            </p>
-          ))}
-          {error}
-          <Button
-            disabled={busy || !preview.some((v, i) => !issue(v, i))}
-            onClick={() =>
-              save(
-                'create',
-                preview.filter((u, i) => !issue(u, i)),
-              )
-            }
-          >
-            Tạo các dòng hợp lệ
-          </Button>
-        </Modal>
-      )}
-      {!!temps.length && (
-        <Modal title="Mật khẩu tạm · chỉ hiện một lần" close={() => show([])}>
-          <pre>{temps.join('\n')}</pre>
-        </Modal>
-      )}
-    </>
-  )
+  return <Navigate to="/teacher/classes" replace />
 }
 export function reorder<T>(items: T[], from: number, to: number) {
   const list = [...items]
@@ -258,7 +35,7 @@ export function reorder<T>(items: T[], from: number, to: number) {
   return list
 }
 export function ProblemForm() {
-  const { problems, refresh } = useApp(),
+  const { problems, refresh, user } = useApp(),
     { id } = useParams(),
     nav = useNavigate()
   const original = problems.find((p) => p.id === Number(id)) || initialProblem
@@ -267,7 +44,7 @@ export function ProblemForm() {
     drag = useRef(0)
   const { busy, run, error } = useAction()
   useDirty(p !== original && JSON.stringify(p) !== JSON.stringify(original))
-  if (id && !original.id) return <Missing />
+  if (id && (!original.id || original.ownerId !== user.id)) return <Missing />
   function update(fields: Partial<Problem>) {
     set({ ...p, ...fields })
   }
@@ -432,7 +209,10 @@ export function ProblemForm() {
         </section>
         <section className="panel stack" id="s2">
           <h2>Test case · Tổng trọng số {sum}</h2>
-          <p>Chương trình đọc Input từ stdin và ghi Output ra stdout. Nếu dữ liệu là chuỗi rỗng, hãy xác nhận bên dưới ô tương ứng.</p>
+          <p>
+            Chương trình đọc Input từ stdin và ghi Output ra stdout. Nếu dữ liệu là chuỗi rỗng, hãy xác nhận
+            bên dưới ô tương ứng.
+          </p>
           {p.tests.map((t, i) => {
             const edit = (patch: Partial<typeof t>) =>
               update({

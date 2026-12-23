@@ -1,13 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import ExcelJS from 'exceljs'
-import {
-  initialProblem,
-  initialAssignment,
-  type Assignment,
-  type User,
-  type Job,
-} from '../src/shared/model'
+import { initialProblem, initialAssignment, type Assignment, type User, type Job } from '../src/shared/model'
 
 let teacher: APIRequestContext
 const origin = process.env.ORIGIN || 'http://localhost:3010'
@@ -40,13 +34,16 @@ async function fixture(page: Page, settings: Partial<Assignment> = {}) {
   const student = page.request,
     code = '00' + token
   await post(student, 'auth/register', {
+    role: 'student',
     name: 'Người học ' + token,
     email: token + '@example.org',
     code,
     password: 'Exercise123!',
   })
   const user: User = await (await student.get('/api/me')).json()
-  await post(teacher, 'users', { ...user, action: 'approve' })
+  const { id: classId } = await post(teacher, 'classes', { name: 'Lớp ' + token, visibility: 'DISCOVERABLE' })
+  await post(student, `classes/${classId}/join`, {})
+  await post(teacher, `classes/${classId}/members/${user.id}/approve`, {})
   const { id: pid } = await post(teacher, 'problems', {
     ...initialProblem,
     title: 'Phép cộng ' + token,
@@ -62,6 +59,7 @@ async function fixture(page: Page, settings: Partial<Assignment> = {}) {
   const now = Date.now()
   const a = {
     ...initialAssignment,
+    classId,
     title: 'Thực hành ' + token,
     status: 'ASSIGNED',
     open: now - 60000,
@@ -132,9 +130,7 @@ test('RUN-01 · Chạy mẫu và tùy chỉnh không trừ lượt, không lưu 
   expect((await (await student.get('/api/data')).json()).jobs).toEqual([])
   await expect(page.getByRole('button', { name: 'Nộp bài' })).toBeEnabled()
 })
-test('SUBMISSION-01 · Xác nhận lượt cuối, chống gửi trùng và hai yêu cầu đồng thời', async ({
-  page,
-}) => {
+test('SUBMISSION-01 · Xác nhận lượt cuối, chống gửi trùng và hai yêu cầu đồng thời', async ({ page }) => {
   const { student, aid, path, workspace } = await fixture(page, { limit: 1 })
   await page.goto(workspace)
   await writeCode(page, correct)
@@ -157,6 +153,34 @@ test('SUBMISSION-01 · Xác nhận lượt cuối, chống gửi trùng và hai 
   await expect(page.getByText('Accepted', { exact: true })).toBeVisible({ timeout: 20000 })
   await expect(page.getByRole('button', { name: 'Nộp bài' })).toBeDisabled()
 })
+test('CLASS-REJOIN · giữ điểm và lượt sau khi rời hoặc bị xóa rồi vào lại', async ({ page }) => {
+  const { a, student, submit, path, aid, user, code } = await fixture(page, { limit: 1 })
+  const root = `classes/${a.classId}`
+  const member = `${root}/members/${user.id}`
+  const { id } = await submit(correct, { confirmLast: true })
+  const detail = `/api/submissions/${id}`
+  expect((await result(student, id)).score).toBe(5)
+  for (const action of ['leave', 'remove']) {
+    if (action === 'leave') await post(student, `${root}/leave`, {})
+    else await post(teacher, `${member}/remove`, { reason: 'Đổi lớp' })
+    expect((await student.get(detail)).status()).toBe(403)
+    if (action === 'leave') {
+      await post(student, `${root}/join`, {})
+      await post(teacher, `${member}/approve`, {})
+    } else {
+      await post(teacher, `${root}/invite`, { code })
+      await post(student, `invitations/${a.classId}/accept`, {})
+    }
+    expect(await (await student.get(detail)).json()).toMatchObject({ id, aid, score: 5 })
+    const retry = await student.post('/api/' + path, {
+      data: { source: correct, language: 'py', aid, request: randomUUID(), confirmLast: true },
+      headers: { origin },
+    })
+    expect(retry.status()).toBe(409)
+    expect(await retry.json()).toMatchObject({ message: 'Bạn đã hết lượt nộp.' })
+  }
+})
+
 test('SUBMISSION-03 · So sánh với điểm cao nhất trước từng lần nộp', async ({ page }) => {
   const { submit, student } = await fixture(page, { last: true })
   const first = await submit(partial)
@@ -245,7 +269,12 @@ test('DASH-01 và RANK-01 · Biên nhận trước hạn, xếp hạng ẩn danh
   for (const key of ['score', 'verdict', 'progress', 'results'])
     expect(hidden.jobs[0]).not.toHaveProperty(key)
   await page.goto('/dashboard')
-  await expect(page.getByText('Đã nhận', { exact: true })).toHaveCount(2)
+  await page.getByRole('link', { name: 'Bài nộp', exact: true }).click()
+  await expect(page).toHaveURL(origin + '/submissions')
+  for (const receipt of [first.id, id]) {
+    const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: `#${receipt}`, exact: true }) })
+    await expect(row.getByText('Đã nhận', { exact: true })).toBeVisible()
+  }
   await page.goto('/submissions/' + id)
   await expect(page.getByText(/Đã nhận bài/)).toBeVisible()
   await expect(page.getByText(/điểm tốt nhất trước đó/)).toHaveCount(0)

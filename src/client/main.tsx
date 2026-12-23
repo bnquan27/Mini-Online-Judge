@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client'
-import { useState, useEffect, lazy, Suspense } from 'react'
+import { useState, useEffect, useRef, lazy, Suspense } from 'react'
 import {
   BrowserRouter,
   Routes,
@@ -8,15 +8,17 @@ import {
   NavLink,
   Navigate,
   useLocation,
+  useParams,
   useNavigate,
 } from 'react-router-dom'
 import {
   LayoutDashboard,
   BookOpen,
-  ClipboardList,
   History,
-  Users,
-  GraduationCap,
+  Mail,
+  Search,
+  Send,
+  School,
   Trophy,
   Moon,
   Sun,
@@ -26,11 +28,14 @@ import {
   Menu,
   UserRound,
 } from 'lucide-react'
-import { api, Brand, Context, Missing, type Data } from './ui'
+import { api, useApp, Brand, Context, Missing, type Data } from './ui'
+import { ClassMembers } from './members'
+import { DiscoverClasses } from './discover'
+import { ClassesPage, ClassForm, ClassDetail, ClassOverview, ClassSettings } from './classes'
 import { Auth } from './auth'
 import { Profile } from './profile'
-import { Dashboard, Problems, Assignments, HistoryPage, Grades, Rank } from './pages'
-import { Students, ProblemForm } from './forms'
+import { Problems, Assignments, HistoryPage, Grades, Rank } from './pages'
+import { ProblemForm } from './forms'
 import { AssignmentForm } from './assignment'
 import type { User } from '../shared/model'
 import '@fontsource/be-vietnam-pro/400.css'
@@ -41,6 +46,42 @@ import '@fontsource/jetbrains-mono/400.css'
 import './style.css'
 const Workspace = lazy(() => import('./workspace'))
 const skeleton = <div className="loading" aria-label="Đang tải" />
+function LegacyAssignment({ grades = false, edit = false }: { grades?: boolean; edit?: boolean }) {
+  const { base, assignments, classes } = useApp(),
+    { id } = useParams()
+  if (!id) return <Navigate replace to={base + '/classes'} />
+  const classId = assignments.find((a) => a.id === Number(id))?.classId
+  if (!classId || !classes?.some((c) => c.id === classId)) return <Missing />
+  return (
+    <Navigate
+      replace
+      to={
+        base +
+        '/classes/' +
+        classId +
+        (grades ? '/grades/' : '/assignments/') +
+        id +
+        (edit ? '/edit' : '')
+      }
+    />
+  )
+}
+function OwnedProblemForm() {
+  const { problems, user } = useApp(),
+    { id } = useParams()
+  return problems.some((p) => p.id === Number(id) && p.ownerId === user.id) ? (
+    <ProblemForm />
+  ) : (
+    <Missing />
+  )
+}
+function ClassAssignmentForm() {
+  const { classroom, assignments } = useApp(),
+    { id } = useParams()
+  if (classroom?.status !== 'ACTIVE' || (id && !assignments.some((a) => a.id === Number(id))))
+    return <Missing />
+  return <AssignmentForm key={classroom.id + ':' + (id || 'new')} />
+}
 function App() {
   const [u, user] = useState<User>(),
     [data, set] = useState<Data>(),
@@ -59,30 +100,41 @@ function App() {
     document.documentElement.classList.toggle('dark', dark)
     localStorage.theme = dark ? 'dark' : 'light'
   }, [dark])
+  const request = useRef(0)
   async function refresh() {
+    const ticket = ++request.current
     error('')
     try {
       const me = await api<User>('me')
-      if (me.status === 'ACTIVE' && !me.temporary) set(await api<Data>('data'))
-      else set(undefined)
+      if (ticket !== request.current) return
+      const next = me.status === 'ACTIVE' && !me.temporary ? await api<Data>('data') : undefined
+      if (ticket !== request.current) return
+      set(next)
       user(me)
     } catch (e) {
-      if ((e as Error).message.startsWith('Phiên')) {
+      if (ticket !== request.current) return
+      if (
+        (e as Error & { status?: number }).status === 401 ||
+        (e as Error).message.startsWith('Phiên')
+      ) {
         user(undefined)
         set(undefined)
       } else error((e as Error).message)
     } finally {
-      load(false)
+      if (ticket === request.current) load(false)
     }
   }
   async function logout() {
     await api('auth/logout', {})
+    request.current++
     user(undefined)
     set(undefined)
     nav('/login')
   }
   useEffect(() => {
     const expired = () => {
+      request.current++
+      load(false)
       user(undefined)
       set(undefined)
       nav('/login')
@@ -132,15 +184,22 @@ function App() {
   }
   const links = [
     ['dashboard', 'Tổng quan', LayoutDashboard],
-    ...(admin ? [['students', 'Sinh viên', Users] as const] : []),
+    ['classes', 'Lớp của tôi', School],
+    ...(admin
+      ? []
+      : [
+          ['classes/discover', 'Tìm lớp', Search] as const,
+          ['classes/invitations', 'Lời mời', Mail] as const,
+          ['classes/requests', 'Yêu cầu đã gửi', Send] as const,
+        ]),
     ['problems', 'Ngân hàng đề', BookOpen],
-    ['assignments', 'Bài thực hành', ClipboardList],
     ['submissions', 'Bài nộp', History],
-    ['grades', 'Bảng điểm', GraduationCap],
     ['leaderboard', 'Xếp hạng', Trophy],
   ] as const
   const label =
-    path === '/profile' ? 'Hồ sơ cá nhân' : links.find(([k]) => path.startsWith(base + '/' + k))?.[1]
+    path === '/profile'
+      ? 'Hồ sơ cá nhân'
+      : links.findLast(([k]) => path.startsWith(base + '/' + k))?.[1]
   return (
     <Context.Provider value={{ ...data, user: u, admin, base, dark, refresh, logout }}>
       <div className={workspace ? 'ide' : 'shell ' + (mini ? 'mini ' : '') + (open ? 'show' : '')}>
@@ -150,9 +209,14 @@ function App() {
               <Brand />
               <nav>
                 {links.map(([k, name, Icon]) => (
-                  <NavLink key={k} title={name} to={base + '/' + k}>
+                  <NavLink key={k} end={k === 'classes'} title={name} to={base + '/' + k}>
                     <Icon />
                     <span>{name}</span>
+                    {k === 'classes/invitations' && !!data.invitationCount && (
+                      <b>{data.invitationCount}</b>
+                    )}
+                    {(k === 'classes/requests' || (admin && k === 'classes')) &&
+                      !!data.requestCount && <b>{data.requestCount}</b>}
                   </NavLink>
                 ))}
               </nav>
@@ -165,7 +229,9 @@ function App() {
                 <span>Đăng xuất</span>
               </button>
             </aside>
-            {open && <button aria-label="Đóng menu" className="shade" onClick={() => menu(false)} />}
+            {open && (
+              <button aria-label="Đóng menu" className="shade" onClick={() => menu(false)} />
+            )}
             <header>
               <button
                 aria-label="Thu gọn thanh bên"
@@ -195,29 +261,65 @@ function App() {
             {err} <button onClick={refresh}>Thử lại</button>
           </div>
         )}
-        <main key={path}>
+        <main key={u.id + path}>
           <Suspense fallback={skeleton}>
             <Routes>
               {['/', '/login', '/register', '/account/status'].map((k) => (
                 <Route key={k} path={k} element={<Navigate replace to={base + '/dashboard'} />} />
               ))}
-              <Route path={base + '/dashboard'} element={<Dashboard />} />
+              <Route path={base + '/dashboard'} element={<ClassesPage dashboard />} />
+              <>
+                <Route path={base + '/classes'} element={<ClassesPage />} />
+                {admin ? (
+                  <Route path="/teacher/classes/new" element={<ClassForm initial={null} />} />
+                ) : (
+                  (['discover', 'invitations', 'requests'] as const).map((view) => (
+                    <Route
+                      key={view}
+                      path={'/classes/' + view}
+                      element={<DiscoverClasses view={view} />}
+                    />
+                  ))
+                )}
+                <Route path={base + '/classes/:classId'} element={<ClassDetail />}>
+                  <Route index element={<ClassOverview />} />
+                  <Route path="assignments/:id?" element={<Assignments />} />
+                  <Route path="grades/:id?" element={<Grades />} />
+                  <Route path="leaderboard" element={<Rank />} />
+                  {admin && (
+                    <>
+                      <Route path="members" element={<ClassMembers />} />
+                      <Route path="settings" element={<ClassSettings />} />
+                      <Route path="assignments/new" element={<ClassAssignmentForm />} />
+                      <Route path="assignments/:id/edit" element={<ClassAssignmentForm />} />
+                    </>
+                  )}
+                </Route>
+              </>
               <Route path={base + '/problems'} element={<Problems />} />
-              <Route path={base + '/assignments/:id?'} element={<Assignments />} />
+              <Route path={base + '/assignments/:id?'} element={<LegacyAssignment />} />
               <Route path={base + '/submissions'} element={<HistoryPage />} />
-              <Route path={base + '/grades/:id?'} element={<Grades />} />
+              <Route path={base + '/grades/:id?'} element={<LegacyAssignment grades />} />
               <Route path={base + '/leaderboard'} element={<Rank />} />
               <Route path="/profile" element={<Profile />} />
-              {['/problems/:pid', '/assignments/:aid/problems/:pid', '/submissions/:sid'].map((k) => (
-                <Route key={k} path={k} element={<Workspace toggle={toggle} />} />
-              ))}
+              {['/problems/:pid', '/assignments/:aid/problems/:pid', '/submissions/:sid'].map(
+                (k) => (
+                  <Route key={k} path={k} element={<Workspace toggle={toggle} />} />
+                ),
+              )}
               {admin && (
                 <>
-                  <Route path="/teacher/students" element={<Students />} />
-                  <Route path="/teacher/problems/:id/edit" element={<ProblemForm />} />
+                  <Route
+                    path="/teacher/students"
+                    element={<Navigate replace to="/teacher/classes" />}
+                  />
+                  <Route path="/teacher/problems/:id/edit" element={<OwnedProblemForm />} />
                   <Route path="/teacher/problems/new" element={<ProblemForm />} />
-                  <Route path="/teacher/assignments/:id/edit" element={<AssignmentForm />} />
-                  <Route path="/teacher/assignments/new" element={<AssignmentForm />} />
+                  <Route path="/teacher/assignments/:id/edit" element={<LegacyAssignment edit />} />
+                  <Route
+                    path="/teacher/assignments/new"
+                    element={<Navigate to="/teacher/classes" replace />}
+                  />
                 </>
               )}
               <Route path="*" element={<Missing />} />

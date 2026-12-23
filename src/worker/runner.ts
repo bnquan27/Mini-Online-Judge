@@ -9,18 +9,28 @@ import type { Job, Result } from '../shared/model'
 import type { Query } from '../server/db'
 import { progress, finish, matches } from './queue'
 const docker = new Docker()
-const submissionLabel = (id: number) => (process.env.JUDGE_NAMESPACE || '') + String(id)
+export function workerScope() {
+  const { JUDGE_PROJECT: project, JUDGE_NAMESPACE: namespace } = process.env
+  const valid = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/
+  if (!project || !valid.test(project)) throw Error('Invalid JUDGE_PROJECT')
+  if (!namespace || !valid.test(namespace)) throw Error('Invalid JUDGE_NAMESPACE')
+  return { 'oj.project': project, 'oj.namespace': namespace }
+}
+const submissionLabels = (id: number) => ({ ...workerScope(), 'oj.submission-id': String(id) })
 export async function cleanup(id: number) {
+  const labels = Object.entries(submissionLabels(id))
   for (const c of await docker.listContainers({
     all: true,
     filters: JSON.stringify({
-      label: ['oj.submission=' + submissionLabel(id)],
+      label: labels.map(([key, value]) => key + '=' + value),
     }),
-  }))
+  })) {
+    if (!labels.every(([key, value]) => c.Labels?.[key] === value)) continue
     await docker
       .getContainer(c.Id)
       .remove({ force: true })
       .catch(() => {})
+  }
 }
 async function create(j: Job) {
   const Image =
@@ -38,7 +48,7 @@ async function create(j: Job) {
     Env: j.language === 'cs' ? ['DOTNET_EnableWriteXorExecute=0'] : [],
     WorkingDir: '/tmp',
     Cmd: ['sleep', '600'],
-    Labels: { 'oj.submission': submissionLabel(j.id) },
+    Labels: submissionLabels(j.id),
     HostConfig: {
       NetworkMode: 'none',
       ReadonlyRootfs: true,
@@ -109,6 +119,12 @@ async function execute(c: Docker.Container, cmd: string[], limit: number) {
     timeout,
     oom: (await c.inspect()).State.OOMKilled,
   }
+}
+async function containerPeakKiB(c: Docker.Container) {
+  const peak = await execute(c, ['cat', '/sys/fs/cgroup/memory.peak'], 500)
+  const bytes = Number(peak.stdout)
+  if (peak.code !== 0 || peak.timeout || peak.overflow || peak.oom) return
+  if (Number.isSafeInteger(bytes) && bytes > 0) return Math.ceil(bytes / 1024)
 }
 const encode = (s: string) => Buffer.from(s).toString('base64')
 export async function grade(q: Query, j: Job) {
@@ -182,10 +198,7 @@ export async function grade(q: Query, j: Job) {
                 ? 'AC'
                 : 'WA'
       const killed = run.timeout || run.overflow || run.oom
-      const kb = killed
-        ? undefined
-        : Math.ceil(Number((await execute(c, ['cat', '/sys/fs/cgroup/memory.peak'], 500)).stdout) / 1024) ||
-          undefined
+      const kb = t.sample && !killed ? await containerPeakKiB(c) : undefined
       results.push(
         t.sample
           ? {

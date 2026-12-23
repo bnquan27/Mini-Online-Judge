@@ -2,19 +2,22 @@ import { expect, test, vi, beforeAll, afterAll } from 'vitest'
 import { PassThrough, type Writable } from 'node:stream'
 import { sql } from 'drizzle-orm'
 import { connect } from '../src/server/db'
-import { claim } from '../src/worker/queue'
-import { grade } from '../src/worker/runner'
+import { claim, reap } from '../src/worker/queue'
+import { cleanup, grade } from '../src/worker/runner'
 import { initialProblem, type Job } from '../src/shared/model'
 const mock = vi.hoisted(() => ({
   create: vi.fn(),
+  list: vi.fn(),
+  get: vi.fn(),
+  peak: vi.fn(() => ({ out: '65536', code: 0 })),
   remove: vi.fn(),
   steps: [] as { code: number; out?: string; err?: string; oom?: boolean }[],
 }))
 vi.mock('dockerode', () => ({
   default: class {
     createContainer = mock.create
-    listContainers = async () => [{ Id: 'test' }]
-    getContainer = () => ({ remove: mock.remove })
+    listContainers = mock.list
+    getContainer = mock.get
     modem = {
       demuxStream: (s: PassThrough, o: Writable, e: Writable) => {
         s.on('data', (buf) => {
@@ -29,6 +32,10 @@ vi.mock('dockerode', () => ({
 const db = await connect(':memory:')
 beforeAll(async () => {
   await db.init()
+  vi.stubEnv('JUDGE_PROJECT', 'qa-c')
+  vi.stubEnv('JUDGE_NAMESPACE', 'desktop-')
+  mock.get.mockReturnValue({ remove: mock.remove })
+  mock.list.mockImplementation(async () => [{ Id: 'test', Labels: mock.create.mock.lastCall?.[0].Labels }])
   vi.stubEnv('CPP_IMAGE', 'gcc@sha256:' + 'a'.repeat(64))
   vi.stubEnv('PY_IMAGE', 'python@sha256:' + 'b'.repeat(64))
   mock.remove.mockResolvedValue(undefined)
@@ -40,7 +47,8 @@ beforeAll(async () => {
       remove: mock.remove,
       inspect: async () => ({ State: { OOMKilled: oom } }),
       exec: async ({ Cmd }: { Cmd: string[] }) => {
-        const step = Cmd[0] === 'cat' ? { out: '65536', code: 0 } : mock.steps.shift()
+        const step: (typeof mock.steps)[number] | undefined =
+          Cmd[0] === 'cat' ? mock.peak() : mock.steps.shift()
         if (!step) throw Error('Missing response')
         oom = !!step.oom
         return {
@@ -59,29 +67,69 @@ afterAll(async () => {
   vi.unstubAllEnvs()
   await db.close()
 })
-async function run(steps: typeof mock.steps, language = 'cpp') {
-  mock.steps =
-    language === 'compile-error' ? [{ code: 1, err: 'invalid source' }] : [{ code: 0 }, ...steps]
-  if (language === 'compile-error') language = 'cpp'
+async function submit(steps: typeof mock.steps, language: string) {
   const tests = steps.map((_, i) => ({ sample: i === 0, input: '2 3', expected: '5', weight: i + 1 }))
   await db.q(
     sql`insert into submissions(uid,pid,request,kind,language,source,created,late,penalty,maximum,snapshot) values(2,1,${crypto.randomUUID()},'SUBMIT',${language},'fixture',1,false,0,10,${JSON.stringify({ ...initialProblem, tests })})`,
   )
-  const j = await claim(db.q)
+  return claim(db.q)
+}
+async function run(steps: typeof mock.steps, language = 'cpp') {
+  mock.steps =
+    language === 'compile-error' ? [{ code: 1, err: 'invalid source' }] : [{ code: 0 }, ...steps]
+  const j = await submit(steps, language === 'compile-error' ? 'cpp' : language)
   await grade(db.q, j)
   return (await db.q<Job>(sql`select * from submissions where id=${j.id}`))[0]
 }
+test.each(['JUDGE_PROJECT', 'JUDGE_NAMESPACE'])('cleanup refuses invalid %s before Docker', async (key) => {
+  const original = process.env[key]
+  mock.list.mockClear()
+  try {
+    for (const value of [undefined, '', ' ', 'invalid=value']) {
+      vi.stubEnv(key, value)
+      await expect(cleanup(42)).rejects.toThrow(key)
+    }
+    expect(mock.list).not.toHaveBeenCalled()
+  } finally {
+    vi.stubEnv(key, original)
+  }
+})
+test('cleanup only removes its own project, namespace and submission after lease expiry', async () => {
+  const job = await submit([{ code: 0 }], 'cpp')
+  await db.q(sql`update submissions set lease=now()-interval '1 minute' where id=${job.id}`)
+  const expired = await reap(db.q)
+  expect(expired.map((row) => row.id)).toEqual([job.id])
+  const labels = { 'oj.project': 'qa-c', 'oj.namespace': 'desktop-', 'oj.submission-id': String(job.id) }
+  mock.get.mockClear()
+  mock.list.mockResolvedValueOnce([
+    { Id: 'other-stack', Labels: { ...labels, 'oj.project': 'qa-b' } },
+    { Id: 'other-worker', Labels: { ...labels, 'oj.namespace': 'qa-' } },
+    { Id: 'other-job', Labels: { ...labels, 'oj.submission-id': String(job.id + 1) } },
+    { Id: 'unscoped', Labels: { 'oj.submission': String(job.id) } },
+    { Id: 'legacy', Labels: { 'oj.submission': 'desktop-' + job.id } },
+    { Id: 'ours', Labels: labels },
+  ])
+  await cleanup(expired[0].id)
+  expect(mock.get.mock.calls).toEqual([['ours']])
+  expect(JSON.parse(mock.list.mock.lastCall![0].filters).label.sort()).toEqual(
+    ['oj.namespace=desktop-', 'oj.project=qa-c', 'oj.submission-id=' + job.id],
+  )
+})
 test('restricted runner, partial credit and no hidden output stored', async () => {
+  mock.remove.mockClear()
+  mock.get.mockClear()
   const j = await run([
     { code: 0, out: '4' },
     { code: 0, out: '5', err: 'SECRET' },
   ])
   expect(j.verdict).toBe('WA')
+  expect(mock.create.mock.lastCall![0].Labels).not.toHaveProperty(['oj.submission'])
   expect(j.score).toBeCloseTo(20 / 3)
   expect(j.results[1]).toEqual({ index: 2, hidden: true, verdict: 'AC' })
   expect(mock.create).toHaveBeenCalledWith(
     expect.objectContaining({
       User: '65534:65534',
+      Labels: { 'oj.project': 'qa-c', 'oj.namespace': 'desktop-', 'oj.submission-id': String(j.id) },
       HostConfig: expect.objectContaining({
         NetworkMode: 'none',
         ReadonlyRootfs: true,
@@ -90,7 +138,21 @@ test('restricted runner, partial credit and no hidden output stored', async () =
       }),
     }),
   )
-  expect(mock.remove).toHaveBeenCalled()
+  expect(mock.get.mock.calls).toEqual([['test']])
+  expect(mock.remove).toHaveBeenCalledWith({ force: true })
+})
+test('reports container peak only for samples and ignores failed or invalid reads', async () => {
+  const pass = { code: 0, out: '5' }
+  mock.peak.mockClear()
+  const j = await run([pass, pass], 'py')
+  expect(j.results[0].kb).toBe(64)
+  expect(mock.peak).toHaveBeenCalledTimes(1)
+  for (const reading of [{ code: 1, out: '8192' }, { code: 0, out: '-1024' }]) {
+    mock.peak.mockReturnValueOnce(reading)
+    const next = await run([pass], 'py')
+    expect(next.verdict).toBe('AC')
+    expect(next.results[0].kb).toBeUndefined()
+  }
 })
 test('compilation failure returns diagnostics and releases the queue', async () => {
   const j = await run([{ code: 0 }], 'compile-error')

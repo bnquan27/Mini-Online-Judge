@@ -3,11 +3,11 @@ import type { Signature } from './solution'
 import { z } from 'zod'
 export type User = {
   id: number
-  code: string
+  code: string | null
   name: string
   email: string
   status: string
-  role: string
+  role: 'student' | 'instructor'
   temporary: boolean
   reason?: string
 }
@@ -54,11 +54,13 @@ export const problem = z.object({
     .max(100),
 })
 export type Problem = z.infer<typeof problem> & {
+  ownerId?: number
   solved?: string
   rate?: number
 }
 export type Case = Problem['tests'][number]
 export const assignment = z.object({
+  classId: z.int().positive(),
   id: num,
   title: z.string().trim().min(1).max(180),
   status: z.enum(['DRAFT', 'ASSIGNED', 'ARCHIVED']),
@@ -141,6 +143,7 @@ export const initialProblem: Problem = {
   exact: false,
 }
 export const initialAssignment: Assignment = {
+  classId: 0,
   id: 0,
   title: '',
   status: 'DRAFT',
@@ -171,20 +174,16 @@ export function phase(a: Assignment, t = Date.now()) {
             : 'Đã đóng'
 }
 export const published = (a: Assignment, t = Date.now()) => !a.delay || t >= (a.end || a.due)
-export function chosen(jobs: Job[], last: boolean) {
+export function chosen<T extends { id: number; score?: number; status: string }>(jobs: T[], last: boolean) {
   return jobs
-    .filter((j) => j.score != null)
+    .filter((j): j is T & { score: number } => j.score != null)
     .sort((a, b) => (last ? b.id - a.id : b.score! - a.score! || a.id - b.id))[0]
 }
 export function scoreChange(job: Job, jobs: Job[]) {
   if (job.kind !== 'SUBMIT' || job.score == null) return
   const previous = jobs.filter(
     (j) =>
-      j.id < job.id &&
-      j.kind === 'SUBMIT' &&
-      j.uid === job.uid &&
-      j.pid === job.pid &&
-      j.aid === job.aid,
+      j.id < job.id && j.kind === 'SUBMIT' && j.uid === job.uid && j.pid === job.pid && j.aid === job.aid,
   )
   const best = chosen(previous, false)?.score
   if (best != null) return Number((job.score - best).toFixed(2))
