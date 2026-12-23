@@ -263,6 +263,7 @@ export function ClassDetail() {
     ['assignments', 'Bài thực hành'],
     ['grades', 'Bảng điểm'],
     ['leaderboard', 'Xếp hạng'],
+    ['notifications', 'Thông báo'],
     ...(app.admin ? [['settings', 'Cài đặt']] : []),
   ]
   return (

@@ -101,6 +101,8 @@ export type Assignment = z.infer<typeof assignment> & {
 export const noticeCategory = z.enum(['class', 'assignment', 'grade', 'system'])
 export const invitationTitle = 'Bạn được mời tham gia lớp'
 export type Notice = {
+  classId?: number | null
+  announcement?: boolean
   id: number
   category: z.infer<typeof noticeCategory>
   title: string

@@ -17,6 +17,7 @@ export type Data = {
   attemptsUsed: ClassData['attemptsUsed']
   classroom?: ClassData['classroom']
   classes?: (Pick<ClassSummary, 'id' | 'name' | 'code' | 'status'> & { ownerId?: number })[]
+  unreadCount?: number
   invitationCount?: number
   requestCount?: number
   offline: boolean

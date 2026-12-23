@@ -179,3 +179,42 @@ test('F45–52 invitation removal reason is private, survives reinvitation and c
   expect((await act('notifications/read-all')).statusCode).toBe(200)
   expect((await get('notifications')).json().unread).toBe(0)
 })
+
+test('Thông báo chỉ gửi trong lớp đang mở của đúng giảng viên', async () => {
+  const post = (cookie: string, url: string, payload: object = {}) =>
+    app.inject({ method: 'POST', url: '/api/' + url, headers: { origin, cookie }, payload })
+  const list = async (cookie: string, suffix = '') =>
+    (await app.inject({ url: '/api/notifications' + suffix, headers: { cookie } })).json()
+  const route = 'classes/1/notifications'
+  const message = { title: 'Lịch ôn tập', body: 'Phòng số 7' }
+  expect((await post(student, route, message)).statusCode).toBe(403)
+  expect((await post(teacher, route, { ...message, title: '   ' })).statusCode).toBe(400)
+  const other = await app.inject({
+    method: 'POST', url: '/api/auth/register', headers: { origin },
+    payload: { email: 'other-gv@example.invalid', password: 'Teacher123!', name: 'GV khác', role: 'instructor' },
+  })
+  const outsider = 'sid=' + other.cookies[0].value
+  expect((await post(outsider, route, message)).statusCode).toBe(403)
+  const result = await post(teacher, route, message)
+  expect(result.statusCode, result.body).toBe(200)
+  expect(result.json().sent).toBe(1)
+  const entry = (await list(student)).items.find((n: { title: string }) => n.title === message.title)
+  expect(entry).toMatchObject({ read: false, classId: 1, announcement: true })
+  expect((await list(teacher, '?classId=1')).items[0]).toMatchObject({ read: true, title: message.title })
+  expect((await list(outsider)).items).toHaveLength(0)
+  expect((await post(teacher, 'notifications/' + entry.id + '/read')).statusCode).toBe(404)
+  await post(student, 'notifications/' + entry.id + '/read')
+  expect((await list(student)).items[0].read).toBe(true)
+  const room = (await save('classes', { name: 'Lớp riêng', visibility: 'DISCOVERABLE' })).json()
+  expect((await post(teacher, 'classes/' + room.id + '/notifications', message)).json().sent).toBe(0)
+  expect((await list(student)).items.filter((n: { title: string }) => n.title === message.title)).toHaveLength(1)
+  expect((await post(student, 'classes/' + room.id + '/join')).statusCode).toBe(200)
+  expect((await post(teacher, 'classes/' + room.id + '/notifications', message)).json().sent).toBe(0)
+  expect((await list(student, '?classId=' + room.id)).total).toBe(0)
+  const unread = (await list(teacher, '?classId=' + room.id)).unread
+  expect(unread).toBeGreaterThan(0)
+  await post(teacher, 'notifications/read-all?classId=1')
+  expect((await list(teacher, '?classId=' + room.id)).unread).toBe(unread)
+  expect((await post(teacher, 'classes/' + room.id + '/archive')).statusCode).toBe(200)
+  expect((await post(teacher, 'classes/' + room.id + '/notifications', message)).statusCode).toBe(403)
+})

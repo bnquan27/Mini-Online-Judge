@@ -1906,3 +1906,96 @@ aside[role='dialog'] {
     max-width: 100%;
   }
 }
+
+header .noticeBell {
+  position: relative;
+  flex: none;
+  width: 40px;
+  padding: 8px;
+}
+.noticeBell b {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  background: #dc2626;
+  color: white;
+  border-radius: 16px;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 18px;
+}
+#inbox {
+  position: fixed;
+  inset: 60px 16px auto auto;
+  margin: 0;
+  width: min(410px, 100vw - 32px);
+  max-height: min(580px, 100dvh - 76px);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  color: var(--text);
+  background: var(--panel);
+  box-shadow: var(--shadow-lg);
+  font-size: 14px;
+}
+#inbox:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+.noticeBar {
+  padding: 14px 16px;
+}
+.noticeBar:first-child {
+  border-bottom: 1px solid var(--line);
+}
+.noticeBar:last-child {
+  border-top: 1px solid var(--line);
+}
+#inbox .noticeBar button {
+  min-height: 30px;
+  color: var(--accent);
+  font-size: 12px;
+  padding: 4px 8px;
+}
+.noticeList {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.noticeList article + article {
+  border-top: 1px solid var(--line);
+}
+.noticeList article > a {
+  display: block;
+  padding: 0 18px 14px;
+}
+#inbox article button {
+  display: grid;
+  justify-content: stretch;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-weight: 400;
+  gap: 4px;
+  padding: 14px 18px;
+  opacity: 1;
+}
+#inbox article button:disabled {
+  cursor: default;
+}
+#inbox article button:enabled:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.unreadNotice, .panel.unreadNotice {
+  background: var(--soft);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.unreadNotice small {
+  color: var(--accent);
+}
+#inbox article:not(.unreadNotice) strong {
+  font-weight: 500;
+}

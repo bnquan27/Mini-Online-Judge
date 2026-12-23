@@ -37,7 +37,7 @@ import { DiscoverClasses } from './discover'
 import { ClassesPage, ClassForm, ClassDetail, ClassOverview, ClassSettings } from './classes'
 import { Auth } from './auth'
 import { Bell } from 'lucide-react'
-import { Notifications, UnreadCount } from './notifications'
+import { NotificationBell, Notifications } from './notifications'
 import { Profile } from './profile'
 import { Problems, Assignments, HistoryPage, Grades, Rank } from './pages'
 import { ProblemForm } from './forms'
@@ -209,7 +209,7 @@ function App() {
           ['classes/requests', 'Yêu cầu đã gửi', Send] as const,
         ]),
     ['problems', 'Ngân hàng đề', BookOpen],
-    ['notifications','Thông báo',Bell],
+    ...(admin ? [] : [['notifications', 'Thông báo', Bell] as const]),
     ['submissions', 'Bài nộp', History],
     ['leaderboard', 'Xếp hạng', Trophy],
   ] as const
@@ -228,7 +228,7 @@ function App() {
       trail.push([data.classes?.find((c) => c.id === Number(item))?.name || 'Lớp #' + item, root])
       const names: Record<string, string> = {
         assignments: 'Bài thực hành', grades: 'Bảng điểm', members: 'Thành viên',
-        settings: 'Cài đặt', leaderboard: 'Xếp hạng',
+        notifications: 'Thông báo', settings: 'Cài đặt', leaderboard: 'Xếp hạng',
       }
       if (tab) trail.push([names[tab] || tab, root + '/' + tab])
       if (detail) trail.push([edit ? 'Sửa bài' : detail === 'new' ? 'Tạo bài' : 'Bài #' + detail, path])
@@ -239,7 +239,6 @@ function App() {
       <NavLink key={k} end={k === 'classes'} title={name} to={base + '/' + k}>
         <Icon />
         <span>{name}</span>
-        {k==='notifications' && <UnreadCount/>}
         {k === 'classes/invitations' && !!data.invitationCount && <b>{data.invitationCount}</b>}
         {(k === 'classes/requests' || (admin && k === 'classes')) && !!data.requestCount && (
           <b>{data.requestCount}</b>
@@ -326,6 +325,7 @@ function App() {
                 ))}
               </nav>
               <div className="grow" />
+              <NotificationBell key={u.id} />
               {toggle}
               <Link aria-label={'Hồ sơ của ' + u.name} className="identity" to="/profile">
                 <i>{u.name.trim().split(/\s+/).at(-1)?.[0] || '?'}</i>
@@ -366,6 +366,7 @@ function App() {
                   <Route index element={<ClassOverview />} />
                   <Route path="assignments/:id?" element={<Assignments />} />
                   <Route path="grades/:id?" element={<Grades />} />
+                  <Route path="notifications" element={<Notifications key={item} />} />
                   <Route path="leaderboard" element={<Rank />} />
                   {admin && (
                     <>
@@ -379,7 +380,7 @@ function App() {
               </>
               <Route path={base + '/problems'} element={<Problems />} />
               <Route path={base + '/assignments/:id?'} element={<LegacyAssignment />} />
-              <Route path={base + '/notifications'} element={<Notifications />} />
+              <Route path={base + '/notifications'} element={admin ? <Navigate to="/teacher/classes" replace /> : <Notifications />} />
               <Route path={base + '/submissions'} element={<HistoryPage />} />
               <Route path={base + '/grades/:id?'} element={<LegacyAssignment grades />} />
               <Route path={base + '/leaderboard'} element={<Rank />} />

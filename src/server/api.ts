@@ -27,7 +27,7 @@ import { registration, profileUpdate, password, email as emailSchema } from '../
 import { requireClassAccess, requireOpenClass } from './access'
 import { getClassData, gradeRows } from './domain'
 import { registerClassRoutes } from './class-routes'
-import { inbox, inboxQuery, markRead } from './notices'
+import { announce, announcement, inbox, inboxQuery, markRead } from './notices'
 const digest = (s = '') => createHash('sha256').update(s).digest('hex')
 const submission = z.object({
   request: z.uuid(),
@@ -207,8 +207,14 @@ export async function api(db: DB, origin = process.env.ORIGIN || 'http://localho
     })
   }
   registerClassRoutes(app, db, current)
+  app.post<{ Params: { id: string } }>('/api/classes/:id/notifications', limited, async (req) => {
+    const user = await current(req)
+    const id = z.coerce.number().int().positive().max(2147483647).parse(req.params.id)
+    const message = announcement.parse(req.body)
+    return db.transaction((run) => announce(run, user, id, message))
+  })
   app.get('/api/notifications', async (req) => inbox(q, (await current(req)).id, inboxQuery.parse(req.query)))
-  app.post('/api/notifications/read-all', async (req) => markRead(q, (await current(req)).id))
+  app.post('/api/notifications/read-all', async (req) => markRead(q, (await current(req)).id, undefined, inboxQuery.parse(req.query).classId))
   app.post<{ Params: { id: string } }>('/api/notifications/:id/read', async (req) => {
     const user = await current(req)
     return markRead(q, user.id, z.coerce.number().int().positive().max(2147483647).parse(req.params.id))

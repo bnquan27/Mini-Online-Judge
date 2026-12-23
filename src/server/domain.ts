@@ -372,7 +372,8 @@ export function gradeRows(result: Awaited<ReturnType<typeof getClassData>>, u: U
 }
 export async function data(q: Query, u: User, classId?: number) {
   const admin = teacher(u)
-  const [counts] = await q<{ invitationCount: number; requestCount: number }>(sql`select
+  const [counts] = await q<{ invitationCount: number; requestCount: number; unreadCount: number }>(sql`select
+    (select count(*)::int from notifications where uid=${u.id} and not seen and visible_at<=${Date.now()}) as "unreadCount",
     count(*) filter(where m.status='INVITED' and m.student_id=${u.id})::int as "invitationCount",
     count(*) filter(where m.status='REQUESTED' and (m.student_id=${u.id} or c.owner_id=${u.id}))::int as "requestCount"
     from class_members m join classes c on c.id=m.class_id where c.status='ACTIVE'`)
