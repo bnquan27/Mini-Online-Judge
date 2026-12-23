@@ -2,11 +2,37 @@ import { test, expect, type Page } from '@playwright/test'
 import Excel from 'exceljs'
 import { initialAssignment, initialProblem } from '../src/shared/model'
 
-async function fixture(page: Page, limit: number) {
+for (const limit of [0, 1]) {
+  test('F68 F77 lớp và bài dài trên màn hẹp · ' + (limit ? 'sinh viên' : 'giảng viên'), async ({ page }) => {
+    await fixture(page, limit, true)
+    const path = (limit ? '' : '/teacher') + '/classes/21'
+    await page.setViewportSize({ width: 320, height: 720 })
+    await page.goto(path)
+    await expect(page.getByText('B'.repeat(2000))).toBeVisible()
+    await expect(page.locator('h1')).toHaveText('A'.repeat(150))
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+    await page.goto(path + '/assignments')
+    const list = page.locator('.assignmentList .overflow-auto')
+    await expect(list.getByText('C'.repeat(180))).toBeVisible()
+    await expect(list.locator('td[data-label="Hạn nộp"]')).toBeVisible()
+    expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+  })
+}
+
+test('F80 Xem đề mang theo đúng lớp và bài', async ({ page }) => {
+  await fixture(page, 0)
+  await page.goto('/teacher/classes/21/assignments/12')
+  await page.getByRole('link', { name: 'Xem đề' }).click()
+  await expect(page).toHaveURL(/\/problems\/7$/)
+  expect(await page.evaluate(() => history.state.usr)).toMatchObject({ classId: 21, assignmentId: 12 })
+})
+
+async function fixture(page: Page, limit: number, long = false) {
   const classroom = {
     id: 21,
     code: 'QA3',
-    name: 'Lớp QA',
+    name: long ? 'A'.repeat(150) : 'Lớp QA',
+    description: long ? 'B'.repeat(2000) : '',
     status: 'ACTIVE',
     instructorName: 'An',
     memberCount: 1,
@@ -15,7 +41,7 @@ async function fixture(page: Page, limit: number) {
     ...initialAssignment,
     id: 12,
     classId: 21,
-    title: 'Bài QA',
+    title: long ? 'C'.repeat(180) : 'Bài QA',
     status: 'ASSIGNED',
     limit,
     delay: true,
@@ -25,6 +51,7 @@ async function fixture(page: Page, limit: number) {
   const problem = {
     ...initialProblem,
     id: 7,
+    ownerId: 8,
     title: 'Tổng',
     status: 'PRIVATE',
     statement: 'Tính tổng',
@@ -35,7 +62,7 @@ async function fixture(page: Page, limit: number) {
   const data = () => ({
     classroom,
     classes: [classroom],
-    jobs: Array.from({ length: limit }, (_, i) => ({
+    jobs: !limit ? [{ id: 41, uid: 5, aid: 12, pid: 7, kind: 'SUBMIT', verdict: 'WA' }] : Array.from({ length: limit }, (_, i) => ({
       id: i + 1,
       aid: 12,
       pid: 7,
@@ -111,6 +138,9 @@ test('C3 trạng thái biên nhận và điểm đã chọn trên UI và Excel',
     }),
   )
   await page.goto('/teacher/classes/21/grades/12')
+  const row = page.getByRole('row').filter({ hasText: 'SV4' })
+  await expect(row.getByRole('link', { name: /Cao nhất #5/ })).toHaveAttribute('href', '/submissions/5')
+  await expect(row.getByRole('link', { name: 'Lượt khác #41 · WA' })).toHaveAttribute('href', '/submissions/41')
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Xuất Excel' }).click()
   const book = new Excel.Workbook()

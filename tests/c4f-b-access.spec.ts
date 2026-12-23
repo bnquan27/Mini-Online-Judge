@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { initialAssignment, initialProblem } from '../src/shared/model'
 
-async function session(page: Page, role: string, practiceAllowed?: boolean) {
+async function session(page: Page, role: string, practiceAllowed?: boolean, clock = Date.now) {
   await page.route('**/api/me', (r) => r.fulfill({ json: { id: 8, role, status: 'ACTIVE', name: 'An' } }))
   const now = Date.now()
   let granted = practiceAllowed
@@ -14,7 +14,7 @@ async function session(page: Page, role: string, practiceAllowed?: boolean) {
     end: 0, review: id === 16,
   }))
   await page.route('**/api/data', (r) => r.fulfill({
-    json: { problems: problems.map((p) => ({ ...p, practiceAllowed: granted })), assignments, jobs: [], attemptsUsed: {}, classes: [], ranks: {}, users: [], now, offline: true },
+    json: { problems: problems.map((p) => ({ ...p, practiceAllowed: granted })), assignments, jobs: [], attemptsUsed: {}, classes: [], ranks: {}, users: [], now: clock(), offline: true },
   }))
   return () => { granted = false }
 }
@@ -64,9 +64,11 @@ test('F21 thu hồi quyền khi quay lại cửa sổ', async ({ page }) => {
 })
 test('F21 ngừng hiển thị khi hết giờ và không cho xem lại', async ({ page }) => {
   await page.clock.install()
-  await session(page, 'student', true)
+  let serverNow = Date.now()
+  await session(page, 'student', true, () => serverNow)
   await page.goto('/assignments/12/problems/1')
   await expect(page.locator('.monaco-editor').first()).toBeVisible()
+  serverNow += 61000
   await page.clock.fastForward(59000)
   await page.clock.fastForward(2000)
   await expect(page.getByText(/chưa được cấp quyền/)).toBeVisible()

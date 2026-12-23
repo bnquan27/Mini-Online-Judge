@@ -1,4 +1,5 @@
 import { test, expect, beforeAll, afterAll } from 'vitest'
+import { sql } from 'drizzle-orm'
 import { api } from '../src/server/api'
 import type { ClassData, ClassGradeRow } from '../src/shared/classes'
 import { connect } from '../src/server/db'
@@ -39,7 +40,7 @@ test.each([1, 2])('held submissions refund only system errors with limit %i', as
     classId: 1,
     status: 'ASSIGNED',
     title: 'Held retry ' + limit,
-    open: now - 1000,
+    open: now + 10000,
     due: now + 60000,
     items: [{ pid: 1, max: 10 }],
     delay: true,
@@ -47,6 +48,7 @@ test.each([1, 2])('held submissions refund only system errors with limit %i', as
   })
   const { id: aid } = created.json<{ id: number }>()
   expect(aid, created.body).toBeGreaterThan(0)
+  await db.q(sql`update assignments set data=jsonb_set(data,'{open}','1') where id=${aid}`)
   const send = () => call('problems/1/submissions', student, { ...body(), aid, confirmLast: true })
   const checkUsed = async (expected: number) => {
     for (const path of ['data', 'classes/1']) {
@@ -82,13 +84,14 @@ test('grade receipts track the latest attempt independently of the selected scor
     classId: 1,
     status: 'ASSIGNED',
     title: 'Latest attempt',
-    open: Date.now() - 1000,
+    open: Date.now() + 10000,
     due: Date.now() + 60000,
     items: [{ pid: 1, max: 10 }],
     last: true,
   })
   const { id: aid } = created.json<{ id: number }>()
   expect(aid, created.body).toBeGreaterThan(0)
+  await db.q(sql`update assignments set data=jsonb_set(data,'{open}','1') where id=${aid}`)
   const send = async () => {
     const res = await call('problems/1/submissions', student, { ...body(), aid })
     expect(res.statusCode, res.body).toBe(202)

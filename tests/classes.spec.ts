@@ -162,8 +162,11 @@ test('B8 · hai giảng viên và một sinh viên tham gia hai lớp qua ba phi
     await other.getByLabel('MSSV hoặc email').fill(tag)
     await button(other, 'Gửi lời mời').click()
     await expect(button(other, 'Gửi lời mời')).toHaveCount(0)
-    await student.goto('/classes/invitations')
+    await student.goto('/notifications')
+    await student.getByRole('link', { name: 'Xem lời mời còn hiệu lực' }).click()
     await button(student, 'Chấp nhận').click()
+    await expect(student).toHaveURL(/\/classes\/\d+$/)
+    await expect(student.getByRole('heading', { name: 'Giải tích ' + tag })).toBeVisible()
     await expect(button(student, 'Chấp nhận')).toHaveCount(0)
     await student.goto('/classes/discover')
     await student.getByLabel('Tìm lớp').fill(name)
@@ -191,5 +194,42 @@ test('B8 · hai giảng viên và một sinh viên tham gia hai lớp qua ba phi
     await expect((await student.request.get('/api' + url)).status()).toBe(403)
   } finally {
     await Promise.all([student.close(), other.close()])
+  }
+})
+
+test('Cài đặt lớp · lưu, lưu lại và hủy đều về đúng trang lớp', async ({ page, baseURL }) => {
+  const tag = crypto.randomUUID().slice(0, 8)
+  const response = await page.request.post('/api/auth/register', {
+    headers: { Origin: new URL(baseURL!).origin },
+    data: {
+      name: 'QA ' + tag,
+      role: 'instructor',
+      email: tag + '@example.org',
+      password: crypto.randomUUID(),
+    },
+  })
+  expect(response.ok()).toBeTruthy()
+  const name = 'QA Preview Class ' + tag
+  await page.goto('/teacher/classes/new')
+  await page.getByLabel('Tên lớp').fill(name)
+  await page.getByRole('button', { name: 'Tạo lớp', exact: true }).click()
+  const heading = page.getByRole('heading', { name, exact: true })
+  await expect(heading).toBeVisible()
+  await expect(page).toHaveURL(/\/teacher\/classes\/\d+$/)
+  const overview = page.url()
+  await page.getByRole('link', { name: 'Cài đặt', exact: true }).click()
+  const semester = page.getByLabel('Học kỳ')
+  await semester.fill('QA')
+  for (const action of ['Lưu thay đổi', 'Lưu thay đổi', 'Hủy']) {
+    if (action === 'Hủy') {
+      await semester.fill('Không lưu')
+      await page.getByRole('link', { name: action, exact: true }).click()
+    } else {
+      await page.getByRole('button', { name: action, exact: true }).click()
+    }
+    await expect(page).toHaveURL(overview)
+    await expect(heading).toBeVisible()
+    await page.goto(overview + '/settings')
+    await expect(semester).toHaveValue('QA')
   }
 })

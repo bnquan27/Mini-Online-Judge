@@ -1181,7 +1181,9 @@ summary {
   .heading h1 {
     font-size: 20px;
   }
-  .heading .primary {
+  .heading a.primary {
+    min-height: 40px;
+    flex-shrink: 0;
     padding-inline: 12px;
   }
   .heading .row {
@@ -1618,6 +1620,26 @@ a.notice:hover svg.lucide {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: 18px;
+}
+.class-card,
+.heading,
+.panel.stack,
+.gradeGrid td,
+.assignmentList td a {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.gradeGrid td a {
+  display: block;
+  white-space: normal;
+}
+@media (max-width: 767px) {
+  .gradeGrid td {
+    flex-wrap: wrap;
+  }
+  .assignmentList td a {
+    white-space: normal;
+  }
 }
 .class-grid .class-card {
   display: flex;

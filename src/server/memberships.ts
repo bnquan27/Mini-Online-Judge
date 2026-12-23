@@ -11,6 +11,7 @@ import type {
 } from '../shared/classes'
 import { check, requireClassOwner, requireStudent } from './access'
 import { activeClass, summary } from './classes'
+import { membershipNotice } from './notices'
 
 type State = MembershipStatus | null
 const again: State[] = [null, 'REJECTED', 'DECLINED', 'CANCELLED', 'LEFT']
@@ -74,6 +75,19 @@ export async function changeMembership(
  updated_at=now() where cm.status=${old?.status ?? null}
  returning class_id as "classId",student_id as "studentId",status,reason,${times}`)
   check(row, 'Trạng thái thành viên đã thay đổi.', 409)
+  await membershipNotice(q, id, studentId, action, user.role === 'instructor', reason)
+  if (status === 'ACTIVE') {
+    await q(sql`insert into notifications(uid,category,title,body,visible_at,publication)
+      select ${studentId},'grade','Đã đến thời điểm công bố điểm',c.code || ' · ' || c.name || ' · ' || (a.data->>'title'),
+        schedule.at,a.id from assignments a join classes c on c.id=a.class_id
+        cross join lateral (select coalesce((a.data->>'publishAt')::bigint,nullif((a.data->>'end')::bigint,0),(a.data->>'due')::bigint) as at) schedule
+      where a.class_id=${id} and a.data->>'status'='ASSIGNED' and a.data->>'delay'='true' and schedule.at>${Date.now()}
+      on conflict(uid,publication) do nothing`)
+  }
+  if (status === 'REMOVED' || status === 'LEFT') {
+    await q(sql`delete from notifications where uid=${studentId} and visible_at > ${Date.now()}
+      and publication in (select id from assignments where class_id=${id})`)
+  }
   return row
 }
 

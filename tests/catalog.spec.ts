@@ -46,7 +46,7 @@ async function confirmDialog(page: Page, name = 'Xác nhận') {
 }
 
 async function reopenProblem(page: Page, title: string) {
-  await expect(page).toHaveURL(/\/teacher\/problems$/)
+  await expect(page).toHaveURL((url) => url.pathname === '/teacher/problems' && (!url.search || url.searchParams.get('q') === title))
   await page.getByRole('searchbox').fill(title)
   await page.getByRole('row').filter({ hasText: title }).getByRole('link').click()
   await expect(page).toHaveURL(/\/problems\/\d+\/edit$/)
@@ -127,7 +127,7 @@ test('Đề mới · chỉ Python, không có lớp hoặc mã mẫu bắt buộ
   await page.getByRole('switch', { name: 'Công khai' }).click()
   await page.getByRole('checkbox', { name: /^LEGACY ·/ }).check()
   const saved = page.waitForResponse('**/api/problems')
-  await page.getByRole('button', { name: 'Xuất bản', exact: true }).click()
+  await page.getByRole('button', { name: 'Xuất bản công khai', exact: true }).click()
   await confirmDialog(page)
   await expect(page).toHaveURL(/\/teacher\/problems$/)
   const pid = (await (await saved).json()).id
@@ -162,7 +162,9 @@ test('Giao bài · chỉ định riêng C++ và Python theo từng đề, giữ 
   const q = await seedProblem(page, prefix + ' B')
   await page.goto(`/teacher/classes/${classId}/assignments/new`)
   await page.getByLabel('Tên bài thực hành').fill(prefix)
-  await page.getByLabel('Mở lúc').fill(localTime(Date.now() - day))
+  test.setTimeout(115000)
+  const opens = Math.ceil((Date.now()+15000)/60000)*60000
+  await page.getByLabel('Mở lúc').fill(localTime(opens))
   await page.getByLabel('Hạn nộp').fill(localTime(Date.now() + day))
   await page.getByPlaceholder('Tìm đề đã xuất bản').fill(prefix)
   for (const [problem, language] of [
@@ -176,6 +178,7 @@ test('Giao bài · chỉ định riêng C++ và Python theo từng đề, giữ 
   await confirmDialog(page, 'Giao bài')
   await expect(page).toHaveURL(/assignments\/\d+$/)
   const aid = Number(page.url().split('/').at(-1))
+  await expect.poll(()=>Date.now(),{timeout:80000}).toBeGreaterThan(opens)
   await asStudent(context)
   await page.goto('/assignments/' + aid)
   await expect(page.getByRole('row').filter({ hasText: p.title })).toContainText('C++')
@@ -245,20 +248,20 @@ test('TEST-01 · edit test cases and require positive weights before publishing'
   await weights.nth(1).fill('0')
   await page.getByRole('switch', { name: 'Công khai' }).click()
   await page.getByRole('checkbox', { name: /^LEGACY ·/ }).check()
-  const publish = page.getByRole('button', { name: 'Xuất bản', exact: true })
+  const publish = page.getByRole('button', { name: 'Xuất bản công khai', exact: true })
   await publish.click()
-  await confirmDialog(page)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByRole('alert')).toContainText('tổng trọng số dương')
   await page.getByRole('button', { name: 'Đặt tất cả về 1' }).click()
   await expect(page.getByRole('heading', { name: /Tổng trọng số 2/ })).toBeVisible()
   await expect(page.getByText(/\b50%/)).toHaveCount(2)
   await publish.click()
-  await confirmDialog(page)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByRole('alert')).toContainText('Input test 1')
   const emptyInput = page.getByRole('checkbox', { name: 'Input rỗng' })
   await emptyInput.check()
   await publish.click()
-  await confirmDialog(page)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByRole('alert')).toContainText('Output test 1')
   const input = page.getByRole('textbox', { name: 'Input', exact: true }).first()
   await input.fill('123')
@@ -322,7 +325,7 @@ test('PROBLEM-02 · explain why a problem in an active assignment cannot be arch
       classId,
     title: name('Đang mở'),
     status: 'ASSIGNED',
-    open: now - day,
+    open: now + 5000,
     due: now + day,
     items: [{ pid: problem.id, max: 10 }],
   })
@@ -367,7 +370,7 @@ test('ASSIGNMENT-01 and ASSIGNMENT-03 · author, reorder, edit, assign, and exte
   const now = Date.now()
   await page.goto(`/teacher/classes/${classId}/assignments/new`)
   await page.getByLabel('Tên bài thực hành').fill(title)
-  await page.getByLabel('Mở lúc').fill(localTime(now - day))
+  await page.getByLabel('Mở lúc').fill(localTime(now + 3600000))
   await page.getByLabel('Hạn nộp').fill(localTime(now + day))
   await page.getByLabel('Giới hạn lượt mỗi đề').fill('3')
   await page.getByRole('checkbox', { name: 'Lấy lần cuối thay vì điểm cao nhất' }).check()
@@ -412,7 +415,7 @@ test('ASSIGNMENT-01 and ASSIGNMENT-03 · author, reorder, edit, assign, and exte
   await expect(page.getByLabel('Hạn muộn')).toHaveCount(0)
   await page.getByRole('button', { name: 'Giao bài', exact: true }).click()
   await confirmDialog(page, 'Giao bài')
-  await expect(page.getByText('Đang mở', { exact: true })).toBeVisible()
+  await expect(page.getByText('Sắp mở', { exact: true })).toBeVisible()
   await expect(
     page
       .getByRole('row')
@@ -446,17 +449,15 @@ test('ASSIGNMENT-03 · archive a closed assignment and duplicate its configurati
       classId,
     title: name('Bài đã đóng'),
     status: 'ASSIGNED',
-    open: now - 2 * day,
-    due: now + 3000,
+    open: now + 2000,
+    due: now + 5000,
     items: [{ pid: problem.id, max: 7 }],
   } satisfies Assignment & {classId:number}
   const id = await saveRecord(page, 'assignments', assignment)
   await expect.poll(() => Date.now(), { timeout: 7000 }).toBeGreaterThan(assignment.due)
   await page.goto(`/teacher/classes/${classId}/assignments/${id}/edit`)
   await page.getByRole('button', { name: 'Nhân bản' }).click()
-  await expect(page.getByRole('alert')).toContainText('tương lai')
-  await page.getByLabel('Hạn nộp').fill(localTime(now + day))
-  await page.getByRole('button', { name: 'Nhân bản' }).click()
+  await expect(page.getByRole('dialog')).toContainText('không giữ lịch')
   await confirmDialog(page, 'Nhân bản')
   const copyTitle = assignment.title + ' (bản sao)'
   await expect(page.getByRole('heading', { name: copyTitle, exact: true })).toBeVisible()
@@ -505,7 +506,7 @@ test('ASSIGNMENT-02 · hide scheduled problems and open private problems only in
       classId,
     title: activeTitle,
     status: 'ASSIGNED',
-    open: now - day,
+    open: now + 3000,
     due: now + day,
     items: [{ pid: active.id, max: 10 }],
   })
@@ -520,6 +521,7 @@ test('ASSIGNMENT-02 · hide scheduled problems and open private problems only in
   await expect(page.getByText(unavailable)).toBeVisible()
   await page.goto(`/problems/${active.id}`)
   await expect(page.getByText(unavailable)).toBeVisible()
+  await expect.poll(()=>Date.now()).toBeGreaterThan(now+3000)
   await page.goto(`/assignments/${activeId}`)
   await page
     .getByRole('row')
@@ -551,8 +553,70 @@ test('F12 lưu lựa chọn công khai nhưng giữ kín bản nháp', async ({ 
   await page.keyboard.press('Escape')
   await visibility.click()
   await parent.click()
-  await expect(page).toHaveURL(/\/teacher\/problems$/)
+  await expect(page).toHaveURL((url) => url.pathname === '/teacher/problems' && url.searchParams.get('q') === title)
+  await expect(page.getByRole('searchbox')).toHaveValue(title)
   await asStudent(context)
   await page.goto('/problems/' + id)
   await expect(page.getByText(unavailable)).toBeVisible()
+})
+
+test('F41–52 đóng sớm, mở lại và công bố điểm qua thông báo thật', async ({page,context})=>{
+  await page.goto('/teacher/classes/'+classId+'/assignments')
+  const problem = await seedProblem(page,name('Đề đóng sớm'))
+  const open=Date.now()+2000
+  const title=name('Thực hành đóng sớm')
+  const id=await saveRecord(page,'assignments',{...initialAssignment,classId,title,status:'ASSIGNED',delay:true,open,due:open+day,items:[{pid:problem.id,max:10}]})
+  const path='/teacher/classes/'+classId+'/assignments/'+id
+  await expect.poll(()=>Date.now()).toBeGreaterThan(open)
+  await page.goto(path+'/edit')
+  const close=page.getByRole('button',{name:'Đóng ngay'})
+  await close.click()
+  const modal=page.getByRole('dialog')
+  await expect(modal.getByRole('checkbox')).not.toBeChecked()
+  await modal.getByLabel('Lý do').fill('Đã hoàn tất nội dung')
+  await confirmDialog(page,'Đóng ngay')
+  await expect(page).toHaveURL(path)
+  await expect(page.getByText(/Đã đóng lúc/)).toBeVisible()
+  await page.goto(path+'/edit')
+  await page.getByRole('button',{name:'Mở lại'}).click()
+  await confirmDialog(page,'Mở lại')
+  await expect(page).toHaveURL(path)
+  await expect(page.getByText('Đang mở',{exact:true})).toBeVisible()
+  await page.goto(path+'/edit')
+  await close.click()
+  await modal.getByRole('checkbox').check()
+  await confirmDialog(page,'Đóng ngay')
+  await expect(page).toHaveURL(path)
+  await page.goto(path+'/edit')
+  await expect(page.getByText(/Đã công bố kết quả trì hoãn/)).toBeVisible()
+  await expect(page.getByRole('button',{name:'Mở lại'})).toHaveCount(0)
+  await asStudent(context)
+  await page.goto('/notifications')
+  const cards=page.locator('section').filter({hasText:title})
+  await expect(cards.filter({hasText:'Đã hoàn tất nội dung'})).toHaveCount(1)
+  await expect(cards.filter({hasText:'Đã đến thời điểm công bố điểm'})).toHaveCount(1)
+  await page.getByRole('button',{name:'Đánh dấu tất cả đã đọc'}).click()
+  await expect(page.getByRole('button',{name:'Đánh dấu tất cả đã đọc'})).toBeDisabled()
+  await page.reload()
+  await expect(cards.first().getByText('Đã đọc',{exact:true})).toBeVisible()
+})
+
+test('T14 tự cập nhật mở, hạn muộn, đóng và công bố theo giờ máy chủ',async({page,context})=>{
+ test.setTimeout(52000)
+ await page.goto('/teacher/classes/'+classId+'/assignments')
+ const problem=await seedProblem(page,name('T14'))
+ const open=Date.now()+4500
+ const id=await saveRecord(page,'assignments',{...initialAssignment,classId,title:name('T14'),status:'ASSIGNED',open,delay:true,due:open+6000,end:open+12000,items:[{pid:problem.id,max:10}]})
+ await asStudent(context)
+ await page.goto('/assignments/'+id)
+ await expect(page.getByText('Sắp mở',{exact:true})).toBeVisible()
+ await expect(page.getByRole('link',{name:'Làm bài'})).toBeVisible({timeout:7300})
+ expect(Date.now()-open).toBeLessThan(3000)
+ await expect(page.getByText('Nộp muộn',{exact:true})).toBeVisible({timeout:9000})
+ expect(Date.now()-open-6000).toBeLessThan(3000)
+ const grades=page.locator('a[href$="/grades/'+id+'"]')
+ await expect(grades).toHaveCount(0)
+ await expect(page.getByText('Đã đóng',{exact:true})).toBeVisible({timeout:9000})
+ await expect(grades).toBeVisible()
+ expect(Date.now()-open-12000).toBeLessThan(3000)
 })

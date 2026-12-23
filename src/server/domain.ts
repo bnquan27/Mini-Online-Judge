@@ -1,10 +1,12 @@
 import { argumentsFor, type Signature } from '../shared/solution'
+import { publicationIssues } from '../shared/publication'
 import { createHmac } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import { isDeepStrictEqual as equal } from 'node:util'
 import { twoSumStatement, type Query } from './db'
 import {
   initialProblem,
+  closesAt,
   published,
   chosen,
   type Assignment,
@@ -15,6 +17,7 @@ import {
 import { check, requireInstructor, requireOpenClass, requireClassAccess } from './access'
 import type { ClassData, ClassGradeRow } from '../shared/classes'
 import { pendingCounts } from './classes'
+import { assignmentNotice } from './notices'
 export { check } from './access'
 function standardProblem({ solution, ...p }: Problem & { solution?: Signature }): Problem {
   if (!solution) return p
@@ -87,7 +90,8 @@ export async function saveProblem(q: Query, user: User, p: Problem) {
   const old = problems.find((x) => x.id === p.id)
   check(!p.id || old?.ownerId === user.id)
   const { classIds = [], ...content } = p
-  check(p.status !== 'PUBLIC' || classIds.length, 'Chọn ít nhất một lớp để công khai đề bài.', 400)
+  const [issue] = publicationIssues(p)
+  if (issue) check(false, issue.message, 400)
   if (classIds.length) {
     const owned = await q(sql`select id from classes where owner_id=${user.id} and status='ACTIVE'
       and id in (${sql.join(
@@ -112,18 +116,6 @@ export async function saveProblem(q: Query, user: User, p: Problem) {
   }
   if (p.status !== 'DRAFT') {
     delete content.publishPublic
-    check(
-      p.statement.trim() &&
-        p.tests.some((t) => t.sample) &&
-        p.tests.some((t) => !t.sample) &&
-        p.tests.some((t) => t.weight),
-      'Cần nội dung đề, test mẫu, test ẩn và tổng trọng số dương.',
-      400,
-    )
-    for (const [i, t] of p.tests.entries()) {
-      check(t.input || t.emptyInput, `Nhập Input test ${i + 1} hoặc xác nhận Input rỗng.`, 400)
-      check(t.expected || t.emptyOutput, `Nhập Output test ${i + 1} hoặc xác nhận Output rỗng.`, 400)
-    }
   }
   if (old) {
     check(p.status !== 'DRAFT' || old.status === 'DRAFT', 'Không thể chuyển đề đã xuất bản về nháp.', 400)
@@ -132,7 +124,7 @@ export async function saveProblem(q: Query, user: User, p: Problem) {
       check(
         !assignments.some(
           (a) =>
-            a.status === 'ASSIGNED' && Date.now() < (a.end || a.due) && a.items.some((i) => i.pid === p.id),
+            a.status === 'ASSIGNED' && Date.now() < closesAt(a) && a.items.some((i) => i.pid === p.id),
         ),
         'Đề thuộc bài thực hành chưa kết thúc.',
         400,
@@ -201,27 +193,35 @@ export async function saveAssignment(q: Query, user: User, a: Assignment) {
   const old = assignments.find((x) => x.id === a.id)
   check(!a.id || old?.classId === a.classId)
   check(a.items.every((i) => problems.some((p) => p.id === i.pid && p.ownerId === user.id)))
+  const now = Date.now()
   if (old && old.status !== 'DRAFT') {
+    const { closedAt, publishAt, closeReason, ...original } = old
     check(
-      old.status === 'ASSIGNED' && equal({ ...old, due: a.due, end: a.end, status: a.status }, a),
+      old.status === 'ASSIGNED' && equal({ ...original, due: a.due, end: a.end, status: a.status }, a),
       'Bài đã giao chỉ có thể gia hạn hoặc lưu trữ.',
       400,
     )
-    if (a.status === 'ARCHIVED')
-      check(Date.now() >= (old.end || old.due) && a.due === old.due && a.end === old.end)
-    else
+    if (a.status === 'ARCHIVED') {
+      check(now >= closesAt(old) && a.due === old.due && a.end === old.end)
+      a = { ...old, status: 'ARCHIVED' }
+    } else {
+      check(!closedAt, 'Bài đã đóng sớm. Hãy dùng Mở lại.', 409)
+      check((a.due === old.due || a.due > now) && (a.end === old.end || a.end > now) &&
+        (a.due > old.due || a.end > old.end), 'Hạn mới phải ở tương lai và sau hạn cũ.', 400)
       check(
         a.status === 'ASSIGNED' &&
           a.due >= old.due &&
           a.end >= old.end &&
           !!a.end === !!old.end &&
-          !(old.delay && published(old)),
+          !(old.delay && published(old, now)),
         'Chỉ được gia hạn trước khi công bố điểm trì hoãn.',
         400,
       )
+    }
   } else {
     check(a.status !== 'ARCHIVED')
-    check(!a.due || a.due > Date.now(), 'Hạn nộp phải ở tương lai.', 400)
+    check(!a.due || a.due > now, 'Hạn nộp phải ở tương lai.', 400)
+    check(!a.open || a.open > now, 'Giờ mở phải ở tương lai.', 400)
     check(
       (!a.due || a.due > a.open) && (!a.end || (a.due && a.end > a.due)),
       'Kiểm tra thứ tự giờ mở, hạn nộp và hạn muộn.',
@@ -251,13 +251,13 @@ export async function saveAssignment(q: Query, user: User, a: Assignment) {
     'Đề trùng hoặc chưa xuất bản.',
     400,
   )
-  return (
-    await q(
+  const [saved] = await q<{ id: number }>(
       a.id
         ? sql`update assignments set data=${JSON.stringify(a)} where id=${a.id} returning id`
         : sql`insert into assignments(class_id,data) values(${a.classId},${JSON.stringify(a)}) returning id`,
     )
-  )[0]
+  if (a.status === 'ASSIGNED') await assignmentNotice(q, { ...a, id: saved.id }, old?.status === 'ASSIGNED' ? 'extend' : 'assign')
+  return saved
 }
 export const teacher = (u: User) => u.role === 'instructor'
 export async function requirePractice(q: Query, u: User, pid: number) {
@@ -282,7 +282,7 @@ export async function requirePractice(q: Query, u: User, pid: number) {
   )
 }
 export const canSee = (a: Assignment) =>
-  a.status === 'ASSIGNED' && Date.now() >= a.open && (a.review || Date.now() < (a.end || a.due))
+  a.status === 'ASSIGNED' && Date.now() >= a.open && (a.review || Date.now() < closesAt(a))
 export function visible(j: Job, a: Assignment | undefined, admin: boolean, detail = false) {
   const { id, pid, aid, language, created, late, title, kind } = j
   const receipt = {
@@ -429,7 +429,7 @@ export async function data(q: Query, u: User, classId?: number) {
     if (!a && classId) continue
     if (
       a &&
-      (!a.rank || a.status === 'DRAFT' || !published(a) || Date.now() < (a.live ? a.open : a.end || a.due))
+      (!a.rank || a.status === 'DRAFT' || !published(a) || Date.now() < (a.live ? a.open : closesAt(a)))
     )
       continue
     const rows = users

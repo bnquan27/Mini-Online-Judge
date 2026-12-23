@@ -31,11 +31,13 @@ import {
   Menu,
   UserRound,
 } from 'lucide-react'
-import { api, useApp, Brand, Context, Missing, type Data } from './ui'
+import { api, catalogQuery, useApp, Brand, Context, Missing, type Data } from './ui'
 import { ClassMembers } from './members'
 import { DiscoverClasses } from './discover'
 import { ClassesPage, ClassForm, ClassDetail, ClassOverview, ClassSettings } from './classes'
 import { Auth } from './auth'
+import { Bell } from 'lucide-react'
+import { Notifications, UnreadCount } from './notifications'
 import { Profile } from './profile'
 import { Problems, Assignments, HistoryPage, Grades, Rank } from './pages'
 import { ProblemForm } from './forms'
@@ -104,7 +106,7 @@ function App() {
     query.addEventListener('change', resize)
     return () => query.removeEventListener('change', resize)
   }, [])
-  const path = useLocation().pathname,
+  const { pathname: path, state: routeState } = useLocation(),
     nav = useNavigate()
   const admin = u?.role === 'instructor',
     base = admin ? '/teacher' : ''
@@ -123,7 +125,7 @@ function App() {
       if (ticket !== request.current) return
       const next = me.status === 'ACTIVE' && !me.temporary ? await api<Data>('data') : undefined
       if (ticket !== request.current) return
-      set(next)
+      set(next && { ...next, received: performance.now() })
       user(me)
     } catch (e) {
       if (ticket !== request.current) return
@@ -207,6 +209,7 @@ function App() {
           ['classes/requests', 'Yêu cầu đã gửi', Send] as const,
         ]),
     ['problems', 'Ngân hàng đề', BookOpen],
+    ['notifications','Thông báo',Bell],
     ['submissions', 'Bài nộp', History],
     ['leaderboard', 'Xếp hạng', Trophy],
   ] as const
@@ -214,9 +217,9 @@ function App() {
     path === '/profile' ? 'Hồ sơ cá nhân' : links.findLast(([k]) => path.startsWith(base + '/' + k))?.[1]
   const parts = path.slice(base.length + 1).split('/')
   const [section, item, tab, detail, edit] = parts
-  const trail: [string, string][] = [[admin ? 'Giảng viên' : 'Sinh viên', base + '/dashboard']]
+  const trail: [string, string][] = [[mobile && section === 'dashboard' ? 'Tổng quan' : admin ? 'Giảng viên' : 'Sinh viên', base + '/dashboard']]
   if (section === 'problems' && item) {
-    trail.push(['Ngân hàng đề', base + '/problems'], [item === 'new' ? 'Tạo đề' : 'Sửa đề', path])
+    trail.push(['Ngân hàng đề', base + '/problems' + catalogQuery(routeState?.catalogSearch)], [item === 'new' ? 'Tạo đề' : 'Sửa đề', path])
   } else if (section === 'classes' && item) {
     const classes = base + '/classes'
     trail.push(['Lớp của tôi', classes])
@@ -236,6 +239,7 @@ function App() {
       <NavLink key={k} end={k === 'classes'} title={name} to={base + '/' + k}>
         <Icon />
         <span>{name}</span>
+        {k==='notifications' && <UnreadCount/>}
         {k === 'classes/invitations' && !!data.invitationCount && <b>{data.invitationCount}</b>}
         {(k === 'classes/requests' || (admin && k === 'classes')) && !!data.requestCount && (
           <b>{data.requestCount}</b>
@@ -250,14 +254,14 @@ function App() {
       <nav aria-label="Điều hướng chính" onClick={() => menu(false)}>
         {admin ? renderLinks(links) : (
           <>
-            {renderLinks(links.filter(([k]) => k === 'dashboard'))}
+            {renderLinks(links.filter(([k]) => k === 'dashboard' || k==='notifications'))}
             <div role="group" aria-label="Lớp học">
               <span className="navGroup">Lớp học</span>
               {renderLinks(links.filter(([k]) => k.startsWith('classes')))}
             </div>
             <div role="group" aria-label="Luyện tập">
               <span className="navGroup">Luyện tập</span>
-              {renderLinks(links.filter(([k]) => k !== 'dashboard' && !k.startsWith('classes')))}
+              {renderLinks(links.filter(([k]) => k !== 'dashboard' && k!=='notifications' && !k.startsWith('classes')))}
             </div>
           </>
         )}
@@ -316,8 +320,8 @@ function App() {
                   <span key={i}>
                     {i > 0 && <ChevronRight aria-hidden="true" />}
                     {i === trail.length - 1
-                      ? <span aria-current="page">{name}</span>
-                      : to === path ? <span>{name}</span> : <Link to={to} title={name}>{name}</Link>}
+                      ? <span title={name} aria-current="page">{name}</span>
+                      : to === path ? <span>{name}</span> : <Link to={to} title={name}>{mobile && tab && to===base+'/classes/'+item ? data.classes?.find(c=>c.id===Number(item))?.code || name : name}</Link>}
                   </span>
                 ))}
               </nav>
@@ -375,6 +379,7 @@ function App() {
               </>
               <Route path={base + '/problems'} element={<Problems />} />
               <Route path={base + '/assignments/:id?'} element={<LegacyAssignment />} />
+              <Route path={base + '/notifications'} element={<Notifications />} />
               <Route path={base + '/submissions'} element={<HistoryPage />} />
               <Route path={base + '/grades/:id?'} element={<LegacyAssignment grades />} />
               <Route path={base + '/leaderboard'} element={<Rank />} />

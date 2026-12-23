@@ -370,10 +370,10 @@ for (const role of ['instructor', 'student'])
     ]) {
       await expect(select.locator('option[value="' + key + '"]')).toContainText(label)
       await select.selectOption(key)
-      await expect(page.locator('tbody a')).toHaveText('#' + id)
+      await expect(page.locator('tbody a')).toHaveText(['#' + id])
     }
     await page.reload()
-    await expect(page.locator('tbody a')).toHaveText('#904')
+    await expect(page.locator('tbody a')).toHaveText(['#904'])
   })
 
 for (const role of ['instructor', 'student'])

@@ -20,6 +20,7 @@ export type Data = {
   invitationCount?: number
   requestCount?: number
   offline: boolean
+  received?: number
   now: number
   users: User[]
   problems: (Problem & { ownerId?: number | null })[]
@@ -37,6 +38,9 @@ export type State = Data & {
 }
 export const Context = createContext<State>(null!)
 export const useApp = () => useContext(Context)
+export function serverTime({now, received}: Pick<Data, 'now' | 'received'>) {
+  return received !== undefined && now ? now + performance.now() - received : Date.now()
+}
 export async function api<T = unknown>(path: string, body?: unknown, method?: 'DELETE'): Promise<T> {
   const json = JSON.stringify(body)
   if (path === 'problems' && json && new Blob([json]).size > requestByteLimit)
@@ -182,6 +186,9 @@ export function Missing() {
       Không tìm thấy nội dung hoặc bạn chưa được cấp quyền.<Link to="/">Về tổng quan</Link>
     </Empty>
   )
+}
+export function catalogQuery(search: unknown) {
+  return typeof search === 'string' && /^\?[^#]*$/.test(search) ? search : ''
 }
 export function Grid<T>({
   items,

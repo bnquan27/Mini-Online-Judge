@@ -192,7 +192,7 @@ test('weighted scores, privacy, late penalty, concurrency and embargo', async ()
       ...initialAssignment,
       title: 'Lab',
       status: 'ASSIGNED',
-      open: now - 20000,
+      open: now + 10000,
       due: now + 30000,
       end: now + 60000,
       limit: 1,
@@ -204,7 +204,7 @@ test('weighted scores, privacy, late penalty, concurrency and embargo', async ()
   const { id: aid } = (await call('assignments', teacher, { ...a, classId: 1 })).json()
   expect(aid).toBeTruthy()
   await db.q(
-    sql`update assignments set data=jsonb_set(data,'{due}',to_jsonb(${now - 10000}::bigint)) where id=${aid}`,
+    sql`update assignments set data=data || ${JSON.stringify({open: now - 20000, due: now - 10000})}::jsonb where id=${aid}`,
   )
   const submit = () => call(path, student, { ...body(), aid, confirmLate: true, confirmLast: true })
   const results = await Promise.all([submit(), submit()])
@@ -264,12 +264,13 @@ test('infrastructure errors release the attempt and do not grade practice', asyn
     ...initialAssignment,
     status: 'ASSIGNED',
     title: 'Retry',
-    open: now - 1000,
+    open: now + 10000,
     due: now + 60000,
     items: [{ pid: 1, max: 10 }],
     limit: 1,
   }
   const { id: aid } = (await call('assignments', teacher, { ...a, classId: 1 })).json()
+  await db.q(sql`update assignments set data=jsonb_set(data,'{open}','1') where id=${aid}`)
   const send = () => call('problems/1/submissions', student, { ...body(), aid, confirmLast: true })
   expect((await send()).statusCode).toBe(202)
   const j = await claim(db.q)

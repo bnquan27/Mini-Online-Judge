@@ -21,8 +21,9 @@ export const toolchains: Record<Language, Toolchain> = {
   go: {
     file: 'main.go',
     // Keep the prebuilt packages read-only; Go writes trim.txt at the cache root.
-    build: `sh -c 'mkdir /tmp/go-cache && ln -s /opt/go-cache/?? /tmp/go-cache/ && date +%s > /tmp/go-cache/trim.txt && GOCACHE=/tmp/go-cache go build -o main main.go'`,
-    run: './main',
+    build: `sh -c 'mkdir /tmp/go-cache && ln -s /opt/go-cache/?? /tmp/go-cache/ && date +%s > /tmp/go-cache/trim.txt || exit 125; GOCACHE=/tmp/go-cache go build -o main main.go'`,
+    // The Go compiler needs more descriptors than the submitted program.
+    run: `sh -c 'ulimit -n 64 && exec ./main'`,
   },
   cs: {
     file: 'Main.cs',

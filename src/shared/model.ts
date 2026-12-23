@@ -72,9 +72,9 @@ export const assignment = z.object({
   id: num,
   title: z.string().trim().min(1).max(180),
   status: z.enum(['DRAFT', 'ASSIGNED', 'ARCHIVED']),
-  open: num,
-  due: num,
-  end: num,
+  open: num.max(8640000000000000),
+  due: num.max(8640000000000000),
+  end: num.max(8640000000000000),
   penalty: num.max(100),
   limit: num,
   last: flag,
@@ -93,7 +93,21 @@ export const assignment = z.object({
     )
     .max(100),
 })
-export type Assignment = z.infer<typeof assignment>
+export type Assignment = z.infer<typeof assignment> & {
+  closedAt?: number
+  publishAt?: number
+  closeReason?: string
+}
+export const noticeCategory = z.enum(['class', 'assignment', 'grade', 'system'])
+export const invitationTitle = 'Bạn được mời tham gia lớp'
+export type Notice = {
+  id: number
+  category: z.infer<typeof noticeCategory>
+  title: string
+  body: string
+  created: number
+  read: boolean
+}
 export type Result = {
   index: number
   verdict: string
@@ -168,6 +182,7 @@ export const initialAssignment: Assignment = {
   live: false,
   items: [],
 }
+export const closesAt = (a: Assignment) => a.closedAt ?? (a.end || a.due)
 export function phase(a: Assignment, t = Date.now()) {
   return a.status === 'DRAFT'
     ? 'Bản nháp'
@@ -175,13 +190,13 @@ export function phase(a: Assignment, t = Date.now()) {
       ? 'Lưu trữ'
       : t < a.open
         ? 'Sắp mở'
-        : t < a.due
-          ? 'Đang mở'
-          : t < (a.end || a.due)
-            ? 'Nộp muộn'
-            : 'Đã đóng'
+        : t >= closesAt(a)
+          ? 'Đã đóng'
+          : t < a.due
+            ? 'Đang mở'
+            : 'Nộp muộn'
 }
-export const published = (a: Assignment, t = Date.now()) => !a.delay || t >= (a.end || a.due)
+export const published = (a: Assignment, t = Date.now()) => !a.delay || t >= (a.publishAt ?? closesAt(a))
 export function chosen<T extends { id: number; score?: number; status: string }>(jobs: T[], last: boolean) {
   return jobs
     .filter((j): j is T & { score: number } => j.score != null)
