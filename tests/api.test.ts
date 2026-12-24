@@ -34,8 +34,8 @@ async function login(email: string, pw = password) {
 let student: string, teacher: string
 beforeAll(async () => {
   await db.init()
-  student = await login('student@demo.vn')
-  teacher = await login('teacher@demo.vn')
+  student = await login('huytg@email.com')
+  teacher = await login('anhnm@email.com')
 }, 30000)
 afterAll(async () => {
   await app.close()
@@ -83,7 +83,7 @@ test('registration identifies conflicting and invalid fields', async () => {
   }
   for (const [field, value, status] of [
     ['code', '00123', 409],
-    ['email', 'STUDENT@demo.vn', 409],
+    ['email', 'HUYTG@email.com', 409],
     ['name', '  ', 400],
     ['password', 'short', 400],
     ['email', 'invalid', 400],
@@ -127,7 +127,7 @@ test('existing published empty cases keep their meaning when changing visibility
     ],
   }
   await db.q(
-    sql`insert into problems(slug,data,owner_id) select ${problem.slug},${JSON.stringify(problem)},owner_id from classes where code='LEGACY'`,
+    sql`insert into problems(slug,data,owner_id) select ${problem.slug},${JSON.stringify(problem)},owner_id from classes where code='NMLT01'`,
   )
   const { problems } = (await call('data', teacher)).json()
   const legacy = problems.find((p: typeof problem) => p.slug === problem.slug)

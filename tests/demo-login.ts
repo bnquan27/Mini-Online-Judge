@@ -3,8 +3,8 @@ import { chromium, expect } from '@playwright/test'
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM })
 try {
   for (const [role, email, path] of [
-    ['Sinh viên', 'student@demo.vn', '/dashboard'],
-    ['Giảng viên', 'teacher@demo.vn', '/teacher/dashboard'],
+    ['Sinh viên', 'huytg@email.com', '/dashboard'],
+    ['Giảng viên', 'anhnm@email.com', '/teacher/dashboard'],
   ]) {
     const page = await browser.newPage({ baseURL: process.env.ORIGIN || 'http://localhost:3000' })
     await page.goto('/login')

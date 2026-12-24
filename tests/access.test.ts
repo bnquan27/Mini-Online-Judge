@@ -23,8 +23,8 @@ test('two instructors, private problems, assignment isolation and revoked member
   }
   try {
     await db.init()
-    const a = await session('teacher@demo.vn'),
-      s = await session('student@demo.vn')
+    const a = await session('anhnm@email.com'),
+      s = await session('huytg@email.com')
     const info = { role: 'instructor', email: 'other@test.vn', name: 'Other teacher', password }
     expect((await call('auth/register', '', { ...info, ownerId: 1 })).statusCode).toBe(400)
     expect((await call('auth/register', '', { ...info, role: 'student' })).statusCode).toBe(400)

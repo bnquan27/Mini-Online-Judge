@@ -27,7 +27,7 @@ export async function migrate(q: Query, seed: (q: Query) => Promise<void>) {
   const fresh = !existing.count
   if (!fresh) {
     const owners = await q<{ email: string }>(sql`select email from users where role='instructor'`)
-    if (owners.length !== 1 || owners[0].email.trim().toLowerCase() !== 'teacher@demo.vn')
+    if (owners.length !== 1 || !['teacher@demo.vn', 'anhnm@email.com'].includes(owners[0].email.trim().toLowerCase()))
       throw new Error('Cần đối chiếu chủ lớp cũ trước khi nâng cấp')
   }
   if (!fresh || process.env.SEED_DEMO !== 'false') await seed(q)
@@ -58,7 +58,7 @@ async function addProblemClasses(q: Query, fresh: boolean) {
   if (fresh) {
     await q(sql`insert into problem_classes(problem_id,class_id)
       select p.id,c.id from problems p join classes c on c.owner_id=p.owner_id
-      where c.code='LEGACY' and p.data->>'status'='PUBLIC'`)
+      where c.code='NMLT01' and p.data->>'status'='PUBLIC'`)
   } else {
     await q(sql`update problems set data=jsonb_set(data,'{status}','"PRIVATE"'::jsonb)
       where data->>'status'='PUBLIC'`)

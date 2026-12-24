@@ -42,8 +42,8 @@ export async function connect(path = process.env.DATA_DIR || '.data') {
         and data->'languages' = '["cpp","py"]'::jsonb and not data ? 'rs'`)
     if (!(await run(sql`select id from users limit 1`)).length) {
       for (const [code, name, email, role] of [
-        ['GV01', 'Nguyễn Minh Anh', 'teacher@demo.vn', 'instructor'],
-        ['00123', 'Trần Gia Huy', 'student@demo.vn', 'student'],
+        ['GV01', 'Nguyễn Minh Anh', 'anhnm@email.com', 'instructor'],
+        ['00123', 'Trần Gia Huy', 'huytg@email.com', 'student'],
       ]) {
         await run(
           sql`insert into users(code,name,email,role,status,hash) values(${code},${name},${email},${role},'ACTIVE',${await hash(process.env.DEMO_PASSWORD || 'MiniJudge@123')})`,

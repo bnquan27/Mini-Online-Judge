@@ -17,7 +17,7 @@ const app = spawn('src-tauri/target/release/mini-judge.exe', [], {
 let browser
 try {
   for (let i = 0; i < 60 && !browser; i++) {
-    if (app.exitCode !== null) throw Error('Close the existing Mini Judge window first')
+    if (app.exitCode !== null) throw Error('Close the existing Mini Online Judge window first')
     await delay(500)
     browser = await chromium.connectOverCDP('http://127.0.0.1:9367').catch(() => null)
   }
@@ -35,7 +35,7 @@ try {
     previous = status
     await delay(1000)
   }
-  await page.getByLabel('Email').fill('student@demo.vn', { timeout: 20000 })
+  await page.getByLabel('Email').fill('huytg@email.com', { timeout: 20000 })
   await expect(page.getByRole('button', { name: /^(Sinh viên|Giảng viên)$/ })).toHaveCount(0)
   await page.locator('[name=password]').fill(process.env.DEMO_PASSWORD || 'MiniJudge@123')
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click()

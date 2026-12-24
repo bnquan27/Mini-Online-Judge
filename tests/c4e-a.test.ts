@@ -19,8 +19,8 @@ async function login(email: string) {
 let teacher: string, student: string
 beforeAll(async () => {
   await db.init()
-  teacher = await login('teacher@demo.vn')
-  student = await login('student@demo.vn')
+  teacher = await login('anhnm@email.com')
+  student = await login('huytg@email.com')
 }, 30000)
 afterAll(async () => {
   await app.close()

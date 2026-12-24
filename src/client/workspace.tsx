@@ -760,7 +760,7 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
           <small>
             {offline
               ? 'Gợi ý mã từ máy chủ không khả dụng trong chế độ xem thử.'
-              : `Ctrl + Space để gợi ý. Bản nháp được gửi tới ${servers[language]} trên máy chủ Mini Judge.`}
+              : `Ctrl + Space để gợi ý. Bản nháp được gửi tới ${servers[language]} trên máy chủ Mini Online Judge.`}
           </small>
           <label>
             <input type="checkbox" checked={accessible} onChange={(e) => access(e.target.checked)} />

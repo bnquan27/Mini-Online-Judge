@@ -43,8 +43,8 @@ async function account(email, profile) {
   } else await call('auth/login',auth)
   return {call, id:(await call('me')).id}
 }
-const gv = await account('teacher@demo.vn')
-const sv = await account('student@demo.vn')
+const gv = await account('anhnm@email.com')
+const sv = await account('huytg@email.com')
 const data = await gv.call('data')
 if (state.done) {
   if (!data.classes.some(c=>c.id===state.CSLT01 && c.code==='CSLT01')) throw Error('Sai bộ dữ liệu')
@@ -52,15 +52,30 @@ if (state.done) {
   process.exit(0)
 }
 if (!state.CSLT01 && data.classes.some(c=>c.code==='CSLT01')) throw Error('Lớp đã tồn tại. Không ghi đè.')
-const gv2 = await account('nam@film.invalid',{name:'Trần Hoàng Nam',role:'instructor'})
+const gv2 = await account('namth@email.com',{name:'Trần Hoàng Nam',role:'instructor'})
 const rooms = []
 for (const [owner,code,name] of [[gv,'CSLT01','Cơ sở lập trình'],[gv2,'CTDL02','Cấu trúc dữ liệu và giải thuật'],[gv,'PY03','Lập trình Python']]) {
   const id = await once(code,async()=> (await owner.call('classes',{code,name,semester:'Học kỳ 1',visibility:'DISCOVERABLE'})).id)
   rooms.push({owner,id})
 }
-const names = ['Lê Minh Khang','Nguyễn Thu Hà','Phan Ngọc Anh','Trần Minh Đức','Lý Hoàng Bảo','Vũ Thảo Vy','Hồ Hải Đăng','Đỗ Mỹ Linh','Ngô Bảo An','Tạ Nhật Minh','Đinh Khánh Ly','Mai Thanh Phong','Phạm Quỳnh Chi','Hoàng Anh Tú']
+const roster = [
+  ['Lê Minh Khang','khanglm@email.com','26IT001'],
+  ['Nguyễn Thu Hà','hant@email.com','26IT002'],
+  ['Phan Ngọc Anh','anhpn@email.com','26IT003'],
+  ['Trần Minh Đức','ductm@email.com','26IT004'],
+  ['Lý Hoàng Bảo','baolh@email.com','26IT005'],
+  ['Vũ Thảo Vy','vyvt@email.com','26IT006'],
+  ['Hồ Hải Đăng','danghh@email.com','26IT007'],
+  ['Đỗ Mỹ Linh','linhdm@email.com','26IT008'],
+  ['Ngô Bảo An','annb@email.com','26IT009'],
+  ['Tạ Nhật Minh','minhtn@email.com','26IT010'],
+  ['Đinh Khánh Ly','lydk@email.com','26IT011'],
+  ['Mai Thanh Phong','phongmt@email.com','26IT012'],
+  ['Phạm Quỳnh Chi','chipq@email.com','26IT013'],
+  ['Hoàng Anh Tú','tuha@email.com','26IT014'],
+]
 const students = [sv]
-for (const [i,name] of names.entries()) students.push(await account(`sv${i+1}@film.invalid`,{role:'student',name,code:`26IT${String(i+1).padStart(3,'0')}`}))
+for (const [name,email,code] of roster) students.push(await account(email,{role:'student',name,code}))
 for (const [k,room] of rooms.entries()) {
   const path=`classes/${room.id}`
   for(const [i,user] of students.slice(0,[15,12,6][k]).entries()) {

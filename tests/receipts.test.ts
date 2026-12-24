@@ -25,7 +25,7 @@ async function login(email: string, pw = password) {
 let teacher: string
 beforeAll(async () => {
   await db.init()
-  teacher = await login('teacher@demo.vn')
+  teacher = await login('anhnm@email.com')
 }, 30000)
 afterAll(async () => {
   await app.close()
@@ -33,7 +33,7 @@ afterAll(async () => {
 })
 const body = () => ({ language: 'py', source: 'print(5)', request: crypto.randomUUID() })
 test.each([1, 2])('held submissions refund only system errors with limit %i', async (limit) => {
-  const student = await login('student@demo.vn')
+  const student = await login('huytg@email.com')
   const now = Date.now()
   const created = await call('assignments', teacher, {
     ...initialAssignment,
@@ -77,7 +77,7 @@ test.each([1, 2])('held submissions refund only system errors with limit %i', as
   expect(grades.json<ClassGradeRow[]>().some((r) => r.assignmentId === aid)).toBe(false)
 })
 test('grade receipts track the latest attempt independently of the selected score', async () => {
-  const student = await login('student@demo.vn')
+  const student = await login('huytg@email.com')
   const { id: uid } = (await call('me', student)).json<{ id: number }>()
   const created = await call('assignments', teacher, {
     ...initialAssignment,

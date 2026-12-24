@@ -157,7 +157,7 @@ fn main() {
         }))
         .setup(|app| {
             WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-                .title("Mini Judge")
+                .title("Mini Online Judge")
                 .inner_size(1366., 800.)
                 .min_inner_size(760., 540.)
                 .maximized(true)
@@ -168,7 +168,7 @@ fn main() {
                         std::thread::spawn(move || {
                             if let Err(error) = start(&window) {
                                 let detail = serde_json::to_string(&error.to_string()).unwrap();
-                                let _ = window.eval(format!("document.querySelector('strong').textContent='Không thể mở Mini Judge'; document.querySelector('progress').hidden=true; document.querySelector('p').textContent='Kiểm tra Docker Desktop (Linux containers) và cổng 3049 rồi thử lại.';document.querySelector('pre').textContent={detail};document.querySelector('a').hidden=false"));
+                                let _ = window.eval(format!("document.querySelector('strong').textContent='Không thể mở Mini Online Judge'; document.querySelector('progress').hidden=true; document.querySelector('p').textContent='Kiểm tra Docker Desktop (Linux containers) và cổng 3049 rồi thử lại.';document.querySelector('pre').textContent={detail};document.querySelector('a').hidden=false"));
                             }
                         });
                     }
@@ -177,5 +177,5 @@ fn main() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("Mini Judge");
+        .expect("Mini Online Judge");
 }

@@ -1,14 +1,14 @@
 # Mini Online Judge
 
-**Bản quay Mini Judge Film:** xem [BUILD.md](BUILD.md) để dựng Web tại cổng 3047 hoặc Desktop tại 3049. Các lệnh Web dùng cổng 3000 ở dưới dành cho môi trường phát triển khác.
+**Bản quay Mini Online Judge:** xem [BUILD.md](BUILD.md) để dựng Web tại cổng 3047 hoặc Desktop tại 3049. Các lệnh Web dùng cổng 3000 ở dưới dành cho môi trường phát triển khác.
 
 React, Vite, Monaco và Fastify dùng chung origin. Drizzle truy vấn PostgreSQL. Worker nhận từng lượt chấm qua PostgreSQL và chạy mã trong container Docker Linux.
 
-## Mini Judge cho Windows x64 (Tauri 2)
+## Mini Online Judge cho Windows x64 (Tauri 2)
 
-Chạy `Mini Judge Film_1.1.1_x64-setup.exe`, sau đó mở **Mini Judge Film** từ Start. Máy cần WebView2 và Docker Desktop cho Windows ở chế độ Linux containers. Hoàn tất thiết lập Docker Desktop lần đầu. Mini Judge tự mở Docker Desktop khi cần và dùng context `desktop-linux`. Không cần cài Ubuntu riêng. Lần đầu cần Internet để tải image và build app. Các lần sau dùng lại image đã có. Không cần cài Node.js hoặc Rust để sử dụng bộ cài.
+Chạy `Mini Online Judge_1.1.1_x64-setup.exe`, sau đó mở **Mini Online Judge** từ Start. Máy cần WebView2 và Docker Desktop cho Windows ở chế độ Linux containers. Hoàn tất thiết lập Docker Desktop lần đầu. Mini Online Judge tự mở Docker Desktop khi cần và dùng context `desktop-linux`. Không cần cài Ubuntu riêng. Lần đầu cần Internet để tải image và build app. Các lần sau dùng lại image đã có. Không cần cài Node.js hoặc Rust để sử dụng bộ cài.
 
-Bản desktop chạy ở `http://localhost:3049` và dùng project Compose `mjfilmwin` cùng volume PostgreSQL riêng. Hai tài khoản demo giống bảng bên dưới. Không nhập dữ liệu từ bản web ở cổng 3000. Chỉ dùng trên máy demo với mã tin cậy vì worker dùng Docker socket. Đóng cửa sổ không xóa dữ liệu. Khi cần dừng dịch vụ, đóng Mini Judge rồi dừng nhóm `mjfilmwin` trong Docker Desktop. Dữ liệu của bản cũ chạy Docker Engine trong Ubuntu vẫn nằm trong volume của Ubuntu và chưa được chuyển tự động sang Docker Desktop. Nhật ký khởi động ở `%LOCALAPPDATA%\vn.minijudge.film\logs\startup.log`.
+Bản desktop chạy ở `http://localhost:3049` và dùng project Compose `mjfilmwin` cùng volume PostgreSQL riêng. Hai tài khoản demo giống bảng bên dưới. Không nhập dữ liệu từ bản web ở cổng 3000. Chỉ dùng trên máy demo với mã tin cậy vì worker dùng Docker socket. Đóng cửa sổ không xóa dữ liệu. Khi cần dừng dịch vụ, đóng Mini Online Judge rồi dừng nhóm `mjfilmwin` trong Docker Desktop. Dữ liệu của bản cũ chạy Docker Engine trong Ubuntu vẫn nằm trong volume của Ubuntu và chưa được chuyển tự động sang Docker Desktop. Nhật ký khởi động ở `%LOCALAPPDATA%\vn.minijudge.film\logs\startup.log`.
 
 Để tạo lại bộ cài từ mã nguồn, dùng Node.js 24, Rust stable MSVC x64, Visual Studio Build Tools với Desktop development with C++ và Windows SDK.
 
@@ -17,7 +17,7 @@ npm ci
 npm run desktop:build
 ```
 
-Bộ cài nằm trong `src-tauri/target/release/bundle/nsis/`. Dùng `npm run desktop:dev` khi phát triển. Đóng mọi cửa sổ Mini Judge trước khi chạy `node scripts/test-desktop.mjs`. Kiểm thử mở bản release với hồ sơ WebView2 riêng, đăng nhập sinh viên demo và chạy mẫu Two Sum bằng C++ và Python trên dữ liệu desktop.
+Bộ cài nằm trong `src-tauri/target/release/bundle/nsis/`. Dùng `npm run desktop:dev` khi phát triển. Đóng mọi cửa sổ Mini Online Judge trước khi chạy `node scripts/test-desktop.mjs`. Kiểm thử mở bản release với hồ sơ WebView2 riêng, đăng nhập sinh viên demo và chạy mẫu Two Sum bằng C++ và Python trên dữ liệu desktop.
 
 ## Windows với Ubuntu 24.04 trong WSL 2
 
@@ -27,7 +27,7 @@ Mở PowerShell tại thư mục dự án. Docker Engine và Compose trên máy 
 wsl -d Ubuntu-24.04 -u root -- docker compose up --no-build --pull never
 ```
 
-Mở [Mini Judge](http://localhost:3000). Nhấn Ctrl+C để dừng. Dữ liệu vẫn nằm trong volume PostgreSQL.
+Mở [Mini Online Judge](http://localhost:3000). Nhấn Ctrl+C để dừng. Dữ liệu vẫn nằm trong volume PostgreSQL.
 
 Sau khi thay đổi mã nguồn, dùng `wsl -d Ubuntu-24.04 -u root -- docker compose up --build`. Nếu `.env` chưa có `TOOLS_IMAGE`, chạy `npm ci` và `npm run prepare-images -- --wsl` trước lần build đầu. Lệnh chuẩn bị lưu digest GCC, Python và ID image của bộ công cụ vào `.env` trên máy.
 
@@ -50,8 +50,8 @@ Mở [localhost:3000](http://localhost:3000) bằng đúng tên miền này đ�
 
 | Vai trò | Email | Mật khẩu demo |
 | --- | --- | --- |
-| Giảng viên | teacher@demo.vn | MiniJudge@123 |
-| Sinh viên | student@demo.vn | MiniJudge@123 |
+| Giảng viên | anhnm@email.com | MiniJudge@123 |
+| Sinh viên | huytg@email.com | MiniJudge@123 |
 
 Đặt `DEMO_PASSWORD` trong `.env` trước lần khởi tạo đầu nếu muốn thay giá trị mặc định. API tạo hai tài khoản và hai đề khi bảng người dùng còn trống. Tài khoản đăng ký mới cần giảng viên duyệt.
 
@@ -67,7 +67,7 @@ Trong IDE, mở **Cài đặt** trên thanh công cụ. Hai tùy chọn được
 - **Chế độ Vim** mặc định tắt. Khi bật, thanh dưới trình soạn thảo hiển thị chế độ hiện tại. Dùng `h j k l` để di chuyển, `w` để sang từ kế tiếp, `dw` để xóa từ, `o` để mở dòng bên dưới, `O` để mở dòng bên trên, `A` để nhập cuối dòng, `v` để chọn, `i` để nhập và `Esc` để về Normal. Dùng `Esc` rồi `Tab` để chuyển tiêu điểm ra khỏi trình soạn thảo.
 - **Gợi ý mã từ LSP** bật mặc định trong Docker. Khi nhập mã, dùng `Ctrl + Space` để yêu cầu gợi ý hoặc gõ dấu chấm sau tên biến. Chọn mục bằng phím mũi tên và nhấn Enter. Khi dùng Vim, nhập trong chế độ Insert. Ví dụ, thử `nums.pus` với `std::vector<int> nums` trong C++ sau khi thêm `#include <vector>`, hoặc `nums.app` với `nums = []` trong Python.
 
-Mỗi yêu cầu gợi ý gửi nội dung bản nháp và vị trí con trỏ tới API Mini Judge. Dịch vụ Docker `lsp` chạy các máy chủ ngôn ngữ trong bảng dưới đây, không gắn Docker socket, không kết nối PostgreSQL và không mở cổng ra máy chủ. Khi bật LSP, IDE gửi tên ngôn ngữ lúc mở đề hoặc chuyển ngôn ngữ để máy chủ chuẩn bị thư viện bằng mã mẫu nội bộ. Rust và Java báo trạng thái sẵn sàng. Với C#, dịch vụ chờ kết quả phân tích tài liệu đầu tiên. Sau tối đa 8,5 giây chờ tín hiệu, dịch vụ thử yêu cầu gợi ý trực tiếp.
+Mỗi yêu cầu gợi ý gửi nội dung bản nháp và vị trí con trỏ tới API Mini Online Judge. Dịch vụ Docker `lsp` chạy các máy chủ ngôn ngữ trong bảng dưới đây, không gắn Docker socket, không kết nối PostgreSQL và không mở cổng ra máy chủ. Khi bật LSP, IDE gửi tên ngôn ngữ lúc mở đề hoặc chuyển ngôn ngữ để máy chủ chuẩn bị thư viện bằng mã mẫu nội bộ. Rust và Java báo trạng thái sẵn sàng. Với C#, dịch vụ chờ kết quả phân tích tài liệu đầu tiên. Sau tối đa 8,5 giây chờ tín hiệu, dịch vụ thử yêu cầu gợi ý trực tiếp.
 
 Mỗi tài khoản có phiên riêng cho từng ngôn ngữ. Sau 90 giây không hoạt động, máy chủ đóng tài liệu và giữ tiến trình cùng dữ liệu thư viện đã phân tích tối đa 10 phút tính từ lần dùng cuối. Dịch vụ giữ tối đa 10 phiên, ưu tiên thu hồi phiên đã đóng tài liệu rồi tới phiên rảnh lâu nhất khi đầy hoặc khi bộ nhớ sử dụng vượt 78% giới hạn cgroup v2 sau khi trừ bộ nhớ đệm tệp không hoạt động. Dịch vụ không thu hồi phiên đang xử lý để nhường chỗ. C++ tắt chỉ mục thư viện chuẩn của clangd nên hãy khai báo các tệp tiêu đề cần dùng.
 

@@ -3,7 +3,7 @@ const origin = process.env.ORIGIN || 'http://localhost:3010'
 async function open(page: Page, role = 'student') {
   const response = await page.request.post('/api/auth/login', {
     headers: { origin },
-    data: { email: role + '@demo.vn', password: process.env.DEMO_PASSWORD || 'MiniJudge@123' },
+    data: { email: role === 'teacher' ? 'anhnm@email.com' : 'huytg@email.com', password: process.env.DEMO_PASSWORD || 'MiniJudge@123' },
   })
   await expect(response).toBeOK()
   if (role === 'teacher') return page.goto('/teacher/problems/new')

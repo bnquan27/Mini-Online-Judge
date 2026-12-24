@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { expect, test as base, type APIRequestContext, type Page } from '@playwright/test'
 const password = 'Password1!'
 const changedPassword = 'Password2!'
-const teacherEmail = 'teacher@demo.vn'
+const teacherEmail = 'anhnm@email.com'
 const demoPassword = 'MiniJudge@123'
 
 function student() {
@@ -94,7 +94,7 @@ test('AUTH-01 points to duplicate registration fields and keeps other values', a
   await expect(email).toHaveValue(account.email)
   await code.fill(account.code)
   await expect(page.getByRole('alert')).toHaveCount(0)
-  await email.fill('student@demo.vn')
+  await email.fill('huytg@email.com')
   await submit.click()
   await expect(email).toHaveAccessibleDescription('Email đã được sử dụng.')
   await expect(code).toHaveValue(account.code)
@@ -137,7 +137,7 @@ test('AUTH-02 toggles password visibility, routes by role and restores sessions 
     await expect(field).toHaveValue(demoPassword)
     await toggle.click()
     await expect(field).toHaveAttribute('type', 'password')
-    await login(page, 'student@demo.vn', demoPassword)
+    await login(page, 'huytg@email.com', demoPassword)
     await expect(page).toHaveURL(/\/dashboard$/)
     await expect(page.getByRole('link', { name: 'Sinh viên', exact: true })).toHaveCount(0)
     const instructor = await other.newPage()
@@ -159,7 +159,7 @@ test('AUTH-02 toggles password visibility, routes by role and restores sessions 
 test('AUTH-02 logout invalidates the authenticated session and redirects protected navigation', async ({
   page,
 }) => {
-  await login(page, 'student@demo.vn', demoPassword)
+  await login(page, 'huytg@email.com', demoPassword)
   await expect(page).toHaveURL(/\/dashboard$/)
   const session = (await page.context().cookies()).find((cookie) => cookie.name === 'sid')!
   await page.getByRole('button', { name: 'Đăng xuất' }).click()

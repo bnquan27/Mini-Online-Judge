@@ -17,13 +17,13 @@ test.beforeAll(async ({ playwright, baseURL }) => {
     try {
       const response = await request.post('/api/auth/login', {
         headers: { Origin: new URL(baseURL!).origin },
-        data: { email: `${role}@demo.vn`, password: 'MiniJudge@123' },
+        data: { email: role === 'teacher' ? 'anhnm@email.com' : 'huytg@email.com', password: 'MiniJudge@123' },
       })
       await expect(response).toBeOK()
       if(role==='teacher'){
         const response=await request.get('/api/classes')
         await expect(response).toBeOK()
-        const legacy=(await response.json()).find((c:{code:string})=>c.code==='LEGACY')
+        const legacy=(await response.json()).find((c:{code:string})=>c.code==='NMLT01')
         expect(legacy?.id).toBeGreaterThan(0)
         classId=legacy.id
       }
@@ -125,7 +125,7 @@ test('Đề mới · chỉ Python, không có lớp hoặc mã mẫu bắt buộ
     await page.getByRole('textbox', { name: 'Output' }).nth(i).fill('2')
   }
   await page.getByRole('switch', { name: 'Công khai' }).click()
-  await page.getByRole('checkbox', { name: /^LEGACY ·/ }).check()
+  await page.getByRole('checkbox', { name: /^NMLT01 ·/ }).check()
   const saved = page.waitForResponse('**/api/problems')
   await page.getByRole('button', { name: 'Xuất bản công khai', exact: true }).click()
   await confirmDialog(page)
@@ -247,7 +247,7 @@ test('TEST-01 · edit test cases and require positive weights before publishing'
   await weights.nth(0).fill('0')
   await weights.nth(1).fill('0')
   await page.getByRole('switch', { name: 'Công khai' }).click()
-  await page.getByRole('checkbox', { name: /^LEGACY ·/ }).check()
+  await page.getByRole('checkbox', { name: /^NMLT01 ·/ }).check()
   const publish = page.getByRole('button', { name: 'Xuất bản công khai', exact: true })
   await publish.click()
   await expect(page.getByRole('dialog')).toHaveCount(0)

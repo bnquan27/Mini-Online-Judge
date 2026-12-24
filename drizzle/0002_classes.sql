@@ -38,7 +38,7 @@ CREATE TABLE class_members (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 -- statement
-INSERT INTO classes(code,name,owner_id) SELECT 'LEGACY','Lớp học ban đầu',id FROM users WHERE role='instructor';
+INSERT INTO classes(code,name,owner_id) SELECT 'NMLT01','Nhập môn lập trình',id FROM users WHERE role='instructor';
 -- statement
 INSERT INTO class_members(class_id,student_id,status,reason)
 SELECT c.id,u.id,CASE u.status WHEN 'PENDING' THEN 'REQUESTED' WHEN 'LOCKED' THEN 'REMOVED' ELSE u.status END,

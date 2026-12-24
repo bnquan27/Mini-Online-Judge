@@ -12,7 +12,7 @@ test.beforeAll(async ({ request }) => {
   const response = await request.post('/api/auth/login', {
     headers: { origin },
     data: {
-      email: 'student@demo.vn',
+      email: 'huytg@email.com',
       password: process.env.DEMO_PASSWORD || 'MiniJudge@123',
     },
   })

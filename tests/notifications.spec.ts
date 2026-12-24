@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 async function login(page: Page, role: string) {
   await page.goto('/login')
-  await page.getByLabel('Email').fill(role + '@demo.vn')
+  await page.getByLabel('Email').fill(role === 'teacher' ? 'anhnm@email.com' : 'huytg@email.com')
   await page.locator('[name=password]').fill(process.env.DEMO_PASSWORD || 'MiniJudge@123')
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click()
   const bell = page.locator('.noticeBell')

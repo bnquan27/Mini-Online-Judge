@@ -17,8 +17,8 @@ async function login(email: string) {
 let teacher: string, student: string, sample: Problem
 beforeAll(async () => {
   await db.init()
-  teacher = await login('teacher@demo.vn')
-  student = await login('student@demo.vn')
+  teacher = await login('anhnm@email.com')
+  student = await login('huytg@email.com')
   sample = (await call(teacher, 'data')).json<{ problems: Problem[] }>().problems[0]
   await db.q(sql`insert into classes(code,name,owner_id) values('ROOM2','Room 2',1),('ROOM3','Room 3',1)`)
   await db.q(

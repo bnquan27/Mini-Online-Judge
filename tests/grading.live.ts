@@ -24,7 +24,7 @@ async function post(client: APIRequestContext, path: string, data: object) {
 test.beforeAll(async ({ playwright }) => {
   teacher = await playwright.request.newContext({ baseURL: origin })
   await post(teacher, 'auth/login', {
-    email: 'teacher@demo.vn',
+    email: 'anhnm@email.com',
     password: process.env.DEMO_PASSWORD || 'MiniJudge@123',
   })
   expect((await (await teacher.get('/api/data')).json()).offline).toBe(false)
@@ -483,7 +483,7 @@ test('SUBMISSION-02 · Sinh viên khác không đọc được mã và kết qu�
   await result(student, id)
   const peer = await browser.newPage({ baseURL: origin })
   await post(peer.request, 'auth/login', {
-    email: 'student@demo.vn',
+    email: 'huytg@email.com',
     password: process.env.DEMO_PASSWORD || 'MiniJudge@123',
   })
   const response = await peer.request.get('/api/submissions/' + id)

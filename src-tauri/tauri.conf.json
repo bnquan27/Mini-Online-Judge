@@ -1,6 +1,6 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Mini Judge Film",
+  "productName": "Mini Online Judge",
   "identifier": "vn.minijudge.film",
   "build": {
     "beforeBuildCommand": "node scripts/desktop.mjs",
