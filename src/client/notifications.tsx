@@ -172,7 +172,7 @@ function Composer({ id, sent }: { id: number; sent: () => void }) {
     <>
       {result && <p role="status">{result}</p>}
       {open ? (
-        <form
+        <form autoComplete="off"
           className="panel stack"
           onSubmit={(e) => {
             e.preventDefault()
@@ -196,11 +196,11 @@ function Composer({ id, sent }: { id: number; sent: () => void }) {
           <p>Thông báo sẽ được gửi đến tất cả sinh viên đang hoạt động trong lớp này.</p>
           <label>
             Tiêu đề
-            <input autoFocus name="title" maxLength={150} required />
+            <input autoComplete="off" autoFocus name="title" maxLength={150} required />
           </label>
           <label>
             Nội dung
-            <textarea name="body" rows={4} maxLength={4000} required />
+            <textarea autoComplete="off" name="body" rows={4} maxLength={4000} required />
           </label>
           {error}
           <div className="row">

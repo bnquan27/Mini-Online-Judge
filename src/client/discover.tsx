@@ -74,7 +74,7 @@ export function DiscoverClasses({ view }: { view: keyof typeof titles }) {
       <Heading title={titles[view]} />
       <div className="stack">
         {discover && (
-          <form
+          <form autoComplete="off"
             className="row"
             onSubmit={(e) => {
               e.preventDefault()
@@ -82,7 +82,7 @@ export function DiscoverClasses({ view }: { view: keyof typeof titles }) {
               search(String(new FormData(e.currentTarget).get('query')).trim())
             }}
           >
-            <input
+            <input autoComplete="off"
               type="search"
               name="query"
               className="class-filter"

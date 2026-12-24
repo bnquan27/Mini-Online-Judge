@@ -10,6 +10,8 @@ use std::{
     time::Duration,
 };
 use tauri::{webview::PageLoadEvent, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings4;
+use windows_core::{Interface, BOOL};
 
 const APP: &str = "http://localhost:3049";
 
@@ -21,11 +23,28 @@ fn start(window: &WebviewWindow) -> Result<(), Box<dyn std::error::Error>> {
     fs::create_dir_all(&log_dir)?;
     let log = log_dir.join("startup.log");
     let mut file = File::create(&log)?;
+    let mut settings_log = file.try_clone()?;
+    window.with_webview(move |view| {
+        let _ = writeln!(settings_log, "WebView2 (autofill, password autosave): {:?}", disable_autofill(view));
+    })?;
     if let Err(error) = launch(window, &file) {
         writeln!(file, "{error}")?;
         return Err(io::Error::other(format!("{error}\nXem nhật ký tại {}", log.display())).into());
     }
     Ok(())
+}
+
+fn disable_autofill(view: tauri::webview::PlatformWebview) -> windows_core::Result<(bool, bool)> {
+    // The controller and its settings stay on WebView2's UI thread.
+    unsafe {
+        let settings: ICoreWebView2Settings4 = view.controller().CoreWebView2()?.Settings()?.cast()?;
+        settings.SetIsGeneralAutofillEnabled(false)?;
+        settings.SetIsPasswordAutosaveEnabled(false)?;
+        let (mut fill, mut save) = (BOOL::default(), BOOL::default());
+        settings.IsGeneralAutofillEnabled(&mut fill)?;
+        settings.IsPasswordAutosaveEnabled(&mut save)?;
+        Ok((fill.as_bool(), save.as_bool()))
+    }
 }
 
 fn launch(window: &WebviewWindow, log: &File) -> Result<(), Box<dyn std::error::Error>> {

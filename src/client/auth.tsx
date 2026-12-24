@@ -26,7 +26,7 @@ export function Auth({ u, refresh, logout }: { u?: User; refresh: () => Promise<
     <main className="auth">
       <div className="authBox">
         <Brand />
-        <form
+        <form autoComplete="off"
           className="stack panel"
           onInvalid={(e) => {
             const input = e.target as HTMLInputElement
@@ -93,7 +93,7 @@ export function Auth({ u, refresh, logout }: { u?: User; refresh: () => Promise<
               </label>
               <label>
                 {instructor ? 'Mã giảng viên (không bắt buộc)' : 'Mã số sinh viên'}
-                <input
+                <input autoComplete="off"
                   key={String(instructor)}
                   required={!instructor}
                   name="code"
@@ -104,7 +104,7 @@ export function Auth({ u, refresh, logout }: { u?: User; refresh: () => Promise<
               {feedback('code')}
               <label>
                 Họ và tên
-                <input required minLength={2} name="name" {...invalid('name')} />
+                <input autoComplete="off" required minLength={2} name="name" {...invalid('name')} />
               </label>
               {feedback('name')}
             </>
@@ -119,7 +119,7 @@ export function Auth({ u, refresh, logout }: { u?: User; refresh: () => Promise<
                   type="email"
                   name="email"
                   {...invalid('email')}
-                  autoComplete="email"
+                  autoComplete="off"
                   placeholder="ban@example.com"
                 />
               </div>
@@ -146,7 +146,7 @@ export function Auth({ u, refresh, logout }: { u?: User; refresh: () => Promise<
                     placeholder="Tối thiểu 8 ký tự"
                     name={k}
                     {...invalid(k)}
-                    autoComplete={k === 'old' || (!register && !change) ? 'current-password' : 'new-password'}
+                    autoComplete="off"
                     onInput={(e) => {
                       const f = e.currentTarget.form!
                       const repeat = f.elements.namedItem('repeat') as HTMLInputElement

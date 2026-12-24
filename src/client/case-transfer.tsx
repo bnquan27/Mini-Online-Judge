@@ -140,7 +140,7 @@ function Review({
               </label>
               <label>
                 Trọng số
-                <input
+                <input autoComplete="off"
                   type="number"
                   min={0}
                   max={100000}

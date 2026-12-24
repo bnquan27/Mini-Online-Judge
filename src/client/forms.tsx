@@ -182,7 +182,7 @@ export function ProblemForm() {
           <div className="pair">
             <label>
               Tên đề
-              <input
+              <input autoComplete="off"
                 value={p.title}
                 onChange={(e) => {
                   const title = e.target.value
@@ -205,7 +205,7 @@ export function ProblemForm() {
             </label>
             <label>
               Mã đề
-              <input
+              <input autoComplete="off"
                 value={p.slug}
                 onChange={(e) => {
                   slugify(false)
@@ -230,15 +230,15 @@ export function ProblemForm() {
             </label>
             <label>
               Chủ đề
-              <input value={p.tags} onChange={(e) => update({ tags: e.target.value })} />
+              <input autoComplete="off" value={p.tags} onChange={(e) => update({ tags: e.target.value })} />
             </label>
             <label>
               Thời gian (ms)
-              <input type="number" value={p.time} onChange={(e) => update({ time: +e.target.value })} />
+              <input autoComplete="off" type="number" value={p.time} onChange={(e) => update({ time: +e.target.value })} />
             </label>
             <label>
               Bộ nhớ (MB)
-              <input type="number" value={p.memory} onChange={(e) => update({ memory: +e.target.value })} />
+              <input autoComplete="off" type="number" value={p.memory} onChange={(e) => update({ memory: +e.target.value })} />
             </label>
           </div>
           <div className="pair">
@@ -288,7 +288,7 @@ export function ProblemForm() {
           <StatementImport problem={p} apply={(statement) => update({ statement })} />
           <label>
             Nội dung Markdown
-            <textarea rows={14} value={p.statement} onChange={(e) => update({ statement: e.target.value })} />
+            <textarea autoComplete="off" rows={14} value={p.statement} onChange={(e) => update({ statement: e.target.value })} />
           </label>
           <div>
             <h3>Xem trước</h3>
@@ -331,7 +331,7 @@ export function ProblemForm() {
                     <div key={field} className="grow">
                       <label>
                         {label}
-                        <textarea
+                        <textarea autoComplete="off"
                           value={t[field]}
                           onChange={(e) =>
                             edit({
@@ -364,7 +364,7 @@ export function ProblemForm() {
                 </select>
                 <label>
                   Trọng số
-                  <input
+                  <input autoComplete="off"
                     type="number"
                     min={0}
                     value={t.weight}
@@ -430,7 +430,7 @@ export function ProblemForm() {
           )}
           <label>
             Mã mẫu {lang(language)} (để trống để sinh viên tự viết)
-            <textarea rows={8} value={p[language]} onChange={(e) => update({ [language]: e.target.value })} />
+            <textarea autoComplete="off" rows={8} value={p[language]} onChange={(e) => update({ [language]: e.target.value })} />
           </label>
         </section>
       </div>

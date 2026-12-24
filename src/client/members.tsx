@@ -24,7 +24,7 @@ function InviteStudentDialog({ path, close, reload }: Props) {
   const action = useAction()
   return (
     <Modal title="Mời sinh viên" close={close}>
-      <form
+      <form autoComplete="off"
         className="stack"
         onSubmit={(e) => {
           e.preventDefault()
@@ -41,7 +41,7 @@ function InviteStudentDialog({ path, close, reload }: Props) {
       >
         <label>
           MSSV hoặc email
-          <input name="identifier" required autoFocus maxLength={254} />
+          <input autoComplete="off" name="identifier" required autoFocus maxLength={254} />
         </label>
         {action.error}
         <Button disabled={action.busy}>Gửi lời mời</Button>
@@ -299,7 +299,7 @@ export function ClassMembers() {
         ))}
       </div>
       <div className="row">
-        <input
+        <input autoComplete="off"
           type="search"
           className="class-filter"
           aria-label="Tìm thành viên"
@@ -406,7 +406,7 @@ export function ClassMembers() {
       {dialog === 'excel' && <ImportInvitations {...modal} />}
       {confirm && (
         <Modal title={actions[confirm.action]} close={() => ask(undefined)}>
-          <form
+          <form autoComplete="off"
             className="stack"
             onSubmit={(e) => {
               e.preventDefault()
@@ -418,7 +418,7 @@ export function ClassMembers() {
             {['reject', 'remove'].includes(confirm.action) && (
               <label>
                 Lý do
-                <textarea name="reason" maxLength={500} />
+                <textarea autoComplete="off" name="reason" maxLength={500} />
               </label>
             )}
             <Button disabled={action.busy}>Xác nhận</Button>

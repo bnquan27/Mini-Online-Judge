@@ -267,7 +267,7 @@ export function Grid<T>({
           {search && (
             <label className="search">
               <Search />
-              <input
+              <input autoComplete="off"
                 type="search"
                 aria-label="Tìm kiếm"
                 placeholder={searchId ? 'Tên đề hoặc #mã bài nộp' : 'Tìm kiếm'}

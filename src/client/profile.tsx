@@ -103,7 +103,7 @@ export function Profile() {
               <h2>Thông tin liên hệ</h2>
             </div>
 
-            <form
+            <form autoComplete="off"
               className="stack"
               onSubmit={(e) => {
                 e.preventDefault()
@@ -125,7 +125,7 @@ export function Profile() {
                     required
                     type="email"
                     name="email"
-                    autoComplete="email"
+                    autoComplete="off"
                     value={email}
                     onChange={(e) => {
                       setEmail(e.target.value)
@@ -176,7 +176,7 @@ export function Profile() {
               <h2>Đổi mật khẩu</h2>
             </div>
 
-            <form
+            <form autoComplete="off"
               className="stack"
               onSubmit={(e) => {
                 e.preventDefault()
@@ -202,7 +202,7 @@ export function Profile() {
                     maxLength={128}
                     type={showPassword ? 'text' : 'password'}
                     name="old"
-                    autoComplete="current-password"
+                    autoComplete="off"
                     placeholder="Nhập mật khẩu hiện tại"
                     value={oldPassword}
                     onChange={(e) => {
@@ -225,7 +225,7 @@ export function Profile() {
                       type={showPassword ? 'text' : 'password'}
                       name="password"
                       aria-describedby="new-password-hint"
-                      autoComplete="new-password"
+                      autoComplete="off"
                       placeholder="Tối thiểu 8 ký tự"
                       value={newPassword}
                       onChange={(e) => {
@@ -258,7 +258,7 @@ export function Profile() {
                       maxLength={128}
                       type={showPassword ? 'text' : 'password'}
                       name="repeat"
-                      autoComplete="new-password"
+                      autoComplete="off"
                       placeholder="Nhập lại mật khẩu mới"
                       value={repeatPassword}
                       onChange={(e) => {

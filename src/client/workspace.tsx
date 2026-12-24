@@ -618,7 +618,7 @@ function Solve({ p, a, toggle }: { p: Problem; a?: Assignment; toggle: ReactNode
             )}
             <label>
               Input
-              <textarea
+              <textarea autoComplete="off"
                 rows={3}
                 value={inputs[index]}
                 onChange={(e) => edit(inputs.map((x, i) => (i === index ? e.target.value : x)))}

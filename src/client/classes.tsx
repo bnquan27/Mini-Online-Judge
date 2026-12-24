@@ -108,7 +108,7 @@ export function ClassesPage({ dashboard = false }: { dashboard?: boolean }) {
                     </button>
                   ))}
                 </div>
-                <input
+                <input autoComplete="off"
                   className="class-filter"
                   type="search"
                   placeholder="Tên lớp, mã hoặc giảng viên"
@@ -168,7 +168,7 @@ export function ClassForm({ initial }: { initial: Data['classroom'] | null }) {
   return (
     <>
       <Heading title={initial ? 'Cài đặt lớp' : 'Tạo lớp'} />
-      <form
+      <form autoComplete="off"
         className="panel stack"
         onSubmit={(e) => {
           e.preventDefault()
@@ -195,12 +195,12 @@ export function ClassForm({ initial }: { initial: Data['classroom'] | null }) {
         </div>
         <label>
           Tên lớp
-          <input name="name" required minLength={2} maxLength={150} defaultValue={initial?.name} />
+          <input autoComplete="off" name="name" required minLength={2} maxLength={150} defaultValue={initial?.name} />
         </label>
         <div className="pair">
           <label>
             Mã lớp
-            <input
+            <input autoComplete="off"
               name="code"
               required={!!initial}
               minLength={3}
@@ -211,12 +211,12 @@ export function ClassForm({ initial }: { initial: Data['classroom'] | null }) {
           </label>
           <label>
             Học kỳ
-            <input name="semester" maxLength={100} defaultValue={initial?.semester ?? ''} />
+            <input autoComplete="off" name="semester" maxLength={100} defaultValue={initial?.semester ?? ''} />
           </label>
         </div>
         <label>
           Mô tả
-          <textarea
+          <textarea autoComplete="off"
             name="description"
             maxLength={2000}
             rows={4}

@@ -232,7 +232,7 @@ export function AssignmentForm() {
               )}
               <label>
                 Lý do (không bắt buộc)
-                <input maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+                <input autoComplete="off" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
               </label>
             </>
           )}
@@ -280,7 +280,7 @@ export function AssignmentForm() {
         <section className="panel stack">
           <label>
             Tên bài thực hành
-            <input disabled={locked} value={a.title} onChange={(e) => edit({ title: e.target.value })} />
+            <input autoComplete="off" disabled={locked} value={a.title} onChange={(e) => edit({ title: e.target.value })} />
           </label>
           {!locked && <small>Giờ mở và hạn nộp bắt buộc khi giao bài. Có thể để trống khi lưu nháp.</small>}
           <div className="pair">
@@ -288,7 +288,7 @@ export function AssignmentForm() {
               i === 2 && !late ? null : (
                 <label key={k}>
                   {['Mở lúc', 'Hạn nộp', 'Hạn muộn'][i]}
-                  <input
+                  <input autoComplete="off"
                     type="datetime-local"
                     aria-label={['Mở lúc', 'Hạn nộp', 'Hạn muộn'][i]}
                     aria-invalid={!frozen && !!warning[k]}
@@ -329,7 +329,7 @@ export function AssignmentForm() {
             )}
             <label>
               Giới hạn lượt mỗi đề (0 = không giới hạn)
-              <input
+              <input autoComplete="off"
                 type="number"
                 min={0}
                 disabled={locked}
@@ -355,7 +355,7 @@ export function AssignmentForm() {
           {!!a.end && (
             <label>
               Mức phạt (%)
-              <input
+              <input autoComplete="off"
                 type="number"
                 min={0}
                 max={100}
@@ -428,7 +428,7 @@ export function AssignmentForm() {
                 </label>
                 <label>
                   Điểm tối đa
-                  <input
+                  <input autoComplete="off"
                     type="number"
                     step="any"
                     value={i.max}
@@ -454,7 +454,7 @@ export function AssignmentForm() {
           })}
           {!locked && (
             <>
-              <input
+              <input autoComplete="off"
                 ref={searchProblems}
                 placeholder="Tìm đề đã xuất bản"
                 value={query}
