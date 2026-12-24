@@ -35,7 +35,9 @@ try {
     previous = status
     await delay(1000)
   }
-  await page.getByRole('button', { name: 'Sinh viên', exact: true }).click({ timeout: 20000 })
+  await page.getByLabel('Email').fill('student@demo.vn', { timeout: 20000 })
+  await expect(page.getByRole('button', { name: /^(Sinh viên|Giảng viên)$/ })).toHaveCount(0)
+  await page.locator('[name=password]').fill(process.env.DEMO_PASSWORD || 'MiniJudge@123')
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click()
   await expect(page).toHaveURL('http://localhost:3049/dashboard')
   await page.goto('http://localhost:3049/problems')

@@ -15,8 +15,6 @@ services:
     networks: [default, suggestions]
     build:
       context: .
-      args:
-        VITE_LOCAL_DEMO: ${LOCAL_DEMO:-false}
     user: node
     environment:
       DATABASE_URL: postgres://postgres:judge@postgres/judge

@@ -31,11 +31,9 @@ Mở [Mini Judge](http://localhost:3000). Nhấn Ctrl+C để dừng. Dữ liệ
 
 Sau khi thay đổi mã nguồn, dùng `wsl -d Ubuntu-24.04 -u root -- docker compose up --build`. Nếu `.env` chưa có `TOOLS_IMAGE`, chạy `npm ci` và `npm run prepare-images -- --wsl` trước lần build đầu. Lệnh chuẩn bị lưu digest GCC, Python và ID image của bộ công cụ vào `.env` trên máy.
 
-### Điền sẵn tài khoản trên localhost
+### Đăng nhập trên localhost
 
-Trên máy demo này, `LOCAL_DEMO=true` trong `.env` bật hai nút **Sinh viên** và **Giảng viên** tại [trang đăng nhập](http://localhost:3000/login). Chọn vai trò rồi nhấn **Đăng nhập**. Hai nút dùng mật khẩu mẫu trong bảng dưới đây. API vẫn kiểm tra mật khẩu.
-
-Chỉ dùng tùy chọn này trên máy demo riêng vì bản build chứa thông tin đăng nhập mẫu. Để tắt, đặt `LOCAL_DEMO=false` rồi build lại app. Kiểm tra cả hai vai trò bằng `npx tsx tests/demo-login.ts` khi đã bật chế độ demo và cài Chromium.
+Nhập email và mật khẩu trong bảng tài khoản mẫu. Hệ thống mở trang tổng quan theo vai trò của tài khoản.
 
 ## Demo có chấm bài trên máy có Docker CLI
 
@@ -107,7 +105,7 @@ Bài **Two Sum** nhận số lượng phần tử và số đích ở dòng đ�
 Workflow [CI](.github/workflows/ci.yml) chạy khi mở, mở lại hoặc cập nhật PR và khi push lên `main`. Mỗi nhóm chạy trên một máy Ubuntu riêng với Node.js 24, Chromium, PostgreSQL, app và worker Docker. Không cần đưa `.env` hoặc mật khẩu cá nhân lên GitHub.
 
 - **Docker / live** chạy build, Vitest và toàn bộ `*.spec.ts`, `*.live.ts` qua `npm run e2e:live` trên app thật ở cổng 3010.
-- **Docker / demo** bật `LOCAL_DEMO`, kiểm tra đăng nhập cả hai vai trò rồi chạy `npm run smoke` để kiểm tra kết quả chấm C++ và Python.
+- **Docker / demo** kiểm tra đăng nhập cả hai vai trò rồi chạy `npm run smoke` để kiểm tra kết quả chấm C++ và Python.
 
 Khi có lỗi, mở tab **Actions** và xem bước thất bại cùng nhật ký **Diagnose failures**. Workflow dọn các container và volume kiểm thử sau mỗi lượt chạy.
 

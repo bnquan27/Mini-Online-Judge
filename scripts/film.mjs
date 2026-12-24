@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url'
 process.chdir(fileURLToPath(new URL('../',import.meta.url)))
 const action=process.argv[2]
 if(!['start','stop','setup','seed'].includes(action))throw Error('Dùng setup, start, stop hoặc seed')
-const env={...process.env,DOCKER_CONTEXT:'desktop-linux',APP_PORT:'3047',LOCAL_DEMO:'true',JUDGE_NAMESPACE:'mjfilm'}
+const env={...process.env,DOCKER_CONTEXT:'desktop-linux',APP_PORT:'3047',JUDGE_NAMESPACE:'mjfilm'}
 for(const k of ['DEMO_PASSWORD','CPP_IMAGE','PY_IMAGE','TOOLS_IMAGE','DOCKER_HOST','COMPOSE_PROFILES','COMPOSE_FILE'])delete env[k]
 const docker=(args,read=false)=>execFileSync('docker',['--context','desktop-linux',...args],{env,encoding:'utf8',stdio:read?['ignore','pipe','inherit']:'inherit'})?.trim()
 const compose=['compose','-p','mjfilm','-f','compose.yaml','-f','compose.film.yaml']

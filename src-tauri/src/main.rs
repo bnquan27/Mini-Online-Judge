@@ -63,7 +63,6 @@ fn launch(window: &WebviewWindow, log: &File) -> Result<(), Box<dyn std::error::
             .env("PATH", &path)
             .env("COMPOSE_PROJECT_NAME", "mjfilmwin")
             .env("APP_PORT", "3049")
-            .env("LOCAL_DEMO", "true")
             .env("CPP_IMAGE", CPP)
             .env("PY_IMAGE", PY)
             .env("TOOLS_IMAGE", tools_id)

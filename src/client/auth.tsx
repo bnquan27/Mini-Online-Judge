@@ -190,33 +190,6 @@ export function Auth({ u, refresh, logout }: { u?: User; refresh: () => Promise<
               <ArrowRight />
             </Button>
           )}
-          {import.meta.env.VITE_LOCAL_DEMO === 'true' &&
-            location.hostname === 'localhost' &&
-            !u &&
-            !register && (
-              <fieldset className="demoAccounts" disabled={busy}>
-                <legend>Điền sẵn tài khoản demo</legend>
-                <div className="pair">
-                  {(['student', 'teacher'] as const).map((role) => (
-                    <button
-                      key={role}
-                      type="button"
-                      onClick={(event) => {
-                        const form = event.currentTarget.form!
-                        form.email.value = role + '@demo.vn'
-                        form.password.value = 'MiniJudge@123'
-                        toggle(false)
-                        clearError()
-                        warn(false)
-                        form.querySelector<HTMLButtonElement>('button.primary')?.focus()
-                      }}
-                    >
-                      {role === 'student' ? 'Sinh viên' : 'Giảng viên'}
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-            )}
           {!u ? (
             <p className="text-center">
               {register ? 'Đã có tài khoản? ' : 'Chưa có tài khoản? '}

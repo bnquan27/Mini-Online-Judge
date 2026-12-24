@@ -7,7 +7,7 @@ Chỉ chạy trên máy cá nhân, dùng mã tin cậy. Worker cần Docker sock
 1. Khởi động Docker Desktop. Kiểm tra `docker --context desktop-linux info`.
 2. Kiểm tra cổng 3047, project `mjfilm` và hai dải `10.247.74.0/28`, `10.247.74.16/28` chưa có ứng dụng khác sử dụng. Nếu trùng, không xóa dữ liệu đang có.
 3. Chạy `npm ci` rồi `node scripts/film.mjs setup`. Lần đầu cần Internet. Script tải image, build các dịch vụ, tạo lớp, ghi bài tập và chờ Worker chấm. Nếu bị giới hạn đăng ký, chờ script tiếp tục.
-4. Mở `http://localhost:3047/login`. Chọn vai trò. Hai tài khoản là `teacher@demo.vn` và `student@demo.vn`, mật khẩu `MiniJudge@123`.
+4. Mở `http://localhost:3047/login`. Nhập email và mật khẩu. Hai tài khoản là `teacher@demo.vn` và `student@demo.vn`, mật khẩu `MiniJudge@123`.
 5. Mở lớp CSLT01, bài 01. Với đầu vào `2 3`, mã `print(sum(map(int,input().split())))` phải in `5`.
 
 ## Những lần sau
