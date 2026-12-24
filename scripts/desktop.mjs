@@ -7,6 +7,7 @@ rmSync(runtime, { recursive: true, force: true })
 mkdirSync(runtime)
 for (const name of [
   'src',
+  'public',
   'drizzle',
   'index.html',
   'vite.config.ts',
