@@ -34,8 +34,8 @@ async function login(email: string, pw = password) {
 let student: string, teacher: string
 beforeAll(async () => {
   await db.init()
-  student = await login('student@demo.vn')
-  teacher = await login('teacher@demo.vn')
+  student = await login('huytg@email.com')
+  teacher = await login('anhnm@email.com')
 }, 30000)
 afterAll(async () => {
   await app.close()
@@ -56,7 +56,9 @@ test('Vietnamese LeetCode samples keep teacher edits and hide grading cases', as
     expect(p.statement).toMatch(/### Input[\s\S]+### Output[\s\S]+### Ràng buộc/)
     expect(p.tests.filter((t) => !t.sample)).toHaveLength(5)
     expect(new Set(p.tests.map((t) => t.input)).size).toBe(p.tests.length)
-    expect(p.tests.every((t) => t.weight > 0 && (t.input || t.emptyInput) && (t.expected || t.emptyOutput))).toBe(true)
+    expect(
+      p.tests.every((t) => t.weight > 0 && (t.input || t.emptyInput) && (t.expected || t.emptyOutput)),
+    ).toBe(true)
   }
   const visible = await samples(student)
   expect(visible).toHaveLength(300)
@@ -72,10 +74,16 @@ test('Vietnamese LeetCode samples keep teacher edits and hide grading cases', as
 })
 
 test('registration identifies conflicting and invalid fields', async () => {
-  const user = { code: 'unique-id', name: 'Test User', email: 'unique@example.org', password }
+  const user = {
+    role: 'student',
+    code: 'unique-id',
+    name: 'Test User',
+    email: 'unique@example.org',
+    password,
+  }
   for (const [field, value, status] of [
     ['code', '00123', 409],
-    ['email', 'STUDENT@demo.vn', 409],
+    ['email', 'HUYTG@email.com', 409],
     ['name', '  ', 400],
     ['password', 'short', 400],
     ['email', 'invalid', 400],
@@ -118,34 +126,33 @@ test('existing published empty cases keep their meaning when changing visibility
       { input: 'a', expected: 'a', sample: false, weight: 1 },
     ],
   }
-  await db.q(sql`insert into problems(slug,data) values(${problem.slug},${JSON.stringify(problem)})`)
+  await db.q(
+    sql`insert into problems(slug,data,owner_id) select ${problem.slug},${JSON.stringify(problem)},owner_id from classes where code='NMLT01'`,
+  )
   const { problems } = (await call('data', teacher)).json()
   const legacy = problems.find((p: typeof problem) => p.slug === problem.slug)
   expect(legacy.tests[0]).toMatchObject({ emptyInput: true, emptyOutput: true })
   expect((await call('problems', teacher, { ...legacy, status: 'PRIVATE' })).statusCode).toBe(200)
 })
 
-test('approval, roles, revocation, reset, CSRF', async () => {
+test('immediate registration, no global admin, temporary credentials, lock and CSRF', async () => {
   const info = { email: 'new@example.org', name: 'Test User', code: '00003' }
-  const reg = await call('auth/register', '', { ...info, password, role: 'instructor' })
-  const pending = 'sid=' + reg.cookies[0].value
-  expect((await call('data', pending)).statusCode).toBe(403)
-  const me = (await call('me', pending)).json()
-  expect(me.role).toBe('student')
-  expect((await call('users', student, { ...me, action: 'approve' })).statusCode).toBe(403)
-  expect((await call('users', teacher, { ...me, action: 'approve' })).statusCode).toBe(200)
-  expect((await call('data', pending)).statusCode).toBe(200)
-  const { temp } = (await call('users', teacher, { ...me, action: 'reset' })).json()
-  expect((await call('data', pending)).statusCode).toBe(401)
-  const token = await login(info.email, temp)
+  const reg = await call('auth/register', '', { ...info, password, role: 'student' })
+  const token = 'sid=' + reg.cookies[0].value
+  const me = (await call('me', token)).json()
+  expect(me).toMatchObject({ role: 'student', status: 'ACTIVE', code: '00003' })
+  expect((await call('data', token)).json()).toMatchObject({ classes: [], assignments: [], users: [] })
+  expect((await call('profile', token, { role: 'instructor' })).statusCode).toBe(400)
+  expect((await call('users', teacher, { ...me, action: 'reset' })).statusCode).toBe(404)
+  await db.q(sql`update users set temporary=true where id=${me.id}`)
   expect((await call('data', token)).statusCode).toBe(403)
-  expect((await call('password', token, { old: temp, password })).statusCode).toBe(200)
-  const fresh = await login(info.email)
-  await call('users', teacher, { ...me, action: 'lock' })
+  expect((await call('password', token, { old: password, password: 'changed123' })).statusCode).toBe(200)
+  expect((await call('me', token)).statusCode).toBe(401)
+  const fresh = await login(info.email, 'changed123')
+  await db.q(sql`update users set status='LOCKED' where id=${me.id}`)
   expect((await call('data', fresh)).statusCode).toBe(401)
   expect(
-    (await app.inject({ method: 'POST', url: '/api/auth/logout', headers: { cookie: student } }))
-      .statusCode,
+    (await app.inject({ method: 'POST', url: '/api/auth/logout', headers: { cookie: student } })).statusCode,
   ).toBe(403)
 })
 test('run, deduplication, isolation, reaping and late writes', async () => {
@@ -185,8 +192,8 @@ test('weighted scores, privacy, late penalty, concurrency and embargo', async ()
       ...initialAssignment,
       title: 'Lab',
       status: 'ASSIGNED',
-      open: now - 20000,
-      due: now - 10000,
+      open: now + 10000,
+      due: now + 30000,
       end: now + 60000,
       limit: 1,
       delay: true,
@@ -194,8 +201,11 @@ test('weighted scores, privacy, late penalty, concurrency and embargo', async ()
       live: true,
       items: [{ pid, max: 5 }],
     }
-  const { id: aid } = (await call('assignments', teacher, a)).json()
+  const { id: aid } = (await call('assignments', teacher, { ...a, classId: 1 })).json()
   expect(aid).toBeTruthy()
+  await db.q(
+    sql`update assignments set data=data || ${JSON.stringify({open: now - 20000, due: now - 10000})}::jsonb where id=${aid}`,
+  )
   const submit = () => call(path, student, { ...body(), aid, confirmLate: true, confirmLast: true })
   const results = await Promise.all([submit(), submit()])
   expect(results.map((r) => r.statusCode).sort()).toEqual([202, 409])
@@ -254,12 +264,13 @@ test('infrastructure errors release the attempt and do not grade practice', asyn
     ...initialAssignment,
     status: 'ASSIGNED',
     title: 'Retry',
-    open: now - 1000,
+    open: now + 10000,
     due: now + 60000,
     items: [{ pid: 1, max: 10 }],
     limit: 1,
   }
-  const { id: aid } = (await call('assignments', teacher, a)).json()
+  const { id: aid } = (await call('assignments', teacher, { ...a, classId: 1 })).json()
+  await db.q(sql`update assignments set data=jsonb_set(data,'{open}','1') where id=${aid}`)
   const send = () => call('problems/1/submissions', student, { ...body(), aid, confirmLast: true })
   expect((await send()).statusCode).toBe(202)
   const j = await claim(db.q)
@@ -277,7 +288,13 @@ test('infrastructure errors release the attempt and do not grade practice', asyn
 })
 test('score change compares earlier graded submissions in the same context only', () => {
   const job = {
-    id: 8, uid: 1, pid: 2, aid: 3, kind: 'SUBMIT', status: 'DONE', score: 2.4,
+    id: 8,
+    uid: 1,
+    pid: 2,
+    aid: 3,
+    kind: 'SUBMIT',
+    status: 'DONE',
+    score: 2.4,
   } as Job
   const other = { ...job, id: 1, score: 10 }
   const unrelated = [

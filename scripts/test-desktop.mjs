@@ -17,7 +17,7 @@ const app = spawn('src-tauri/target/release/mini-judge.exe', [], {
 let browser
 try {
   for (let i = 0; i < 60 && !browser; i++) {
-    if (app.exitCode !== null) throw Error('Close the existing Mini Judge window first')
+    if (app.exitCode !== null) throw Error('Close the existing Mini Online Judge window first')
     await delay(500)
     browser = await chromium.connectOverCDP('http://127.0.0.1:9367').catch(() => null)
   }
@@ -25,7 +25,7 @@ try {
   const context = browser.contexts()[0]
   const page = context.pages()[0] || (await context.waitForEvent('page'))
   let previous
-  for (let i = 0; i < 600 && !page.url().startsWith('http://localhost:3030/'); i++) {
+  for (let i = 0; i < 600 && !page.url().startsWith('http://localhost:3049/'); i++) {
     const status = await page
       .locator('body')
       .innerText()
@@ -35,15 +35,17 @@ try {
     previous = status
     await delay(1000)
   }
-  await page.getByRole('button', { name: 'Sinh viên', exact: true }).click({ timeout: 20000 })
+  await page.getByLabel('Email').fill('huytg@email.com', { timeout: 20000 })
+  await expect(page.getByRole('button', { name: /^(Sinh viên|Giảng viên)$/ })).toHaveCount(0)
+  await page.locator('[name=password]').fill(process.env.DEMO_PASSWORD || 'MiniJudge@123')
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click()
-  await expect(page).toHaveURL('http://localhost:3030/dashboard')
-  await page.goto('http://localhost:3030/problems')
+  await expect(page).toHaveURL('http://localhost:3049/dashboard')
+  await page.goto('http://localhost:3049/problems')
   await page.getByRole('searchbox').fill('LC 1480')
   await page.getByRole('link', { name: /LC 1480 · Tổng lũy kế/ }).click()
   await expect(page.getByRole('heading', { name: /^Ví dụ \d+$/ })).toHaveCount(3)
   console.log('Vietnamese LeetCode samples OK')
-  await page.goto('http://localhost:3030/problems/3')
+  await page.goto('http://localhost:3049/problems/3')
   await expect(page.locator('.view-lines').first()).toBeVisible({ timeout: 15000 })
   console.log('WebView2 login and Monaco OK')
   await page.screenshot({ path: 'test-results/desktop.png' })

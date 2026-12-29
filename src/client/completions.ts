@@ -2,6 +2,13 @@ import { servers, type Language } from '../shared/languages'
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api'
 import 'monaco-editor/esm/vs/editor/contrib/suggest/browser/suggestController'
 import { api } from './ui'
+import { z } from 'zod'
+
+export type LspAvailability = 'initializing' | 'ready' | 'empty' | 'timeout' | 'unavailable'
+const preparation = z.discriminatedUnion('ready', [
+  z.object({ ready: z.literal(true), readyBy: z.enum(['initialize', 'serverStatus', 'ServiceReady', 'diagnostics']) }),
+  z.object({ ready: z.literal(false), readyBy: z.enum(['timeout', 'closed']) }),
+])
 
 type Item = {
   start?: { line: number; character: number }
@@ -14,9 +21,15 @@ export function completions(
   ed: monaco.editor.IStandaloneCodeEditor,
   language: Language,
   normal: () => boolean,
-  unavailable: (value: boolean) => void,
+  report: (value: LspAvailability) => void,
 ) {
-  void api('completions/prepare', { language }).catch(() => {})
+  let completed = false
+  report('initializing')
+  void api('completions/prepare', { language }).then(value => {
+    if (completed) return
+    const response = preparation.parse(value)
+    report(response.ready ? 'ready' : response.readyBy === 'timeout' ? 'timeout' : 'unavailable')
+  }).catch(() => { if (!completed) report('unavailable') })
   const model = ed.getModel()!
   const kinds = monaco.languages.CompletionItemKind
   return monaco.languages.registerCompletionItemProvider(model.getLanguageId(), {
@@ -35,7 +48,8 @@ export function completions(
           language,
         })
         if (stale()) return
-        unavailable(false)
+        completed = true
+        report(items.length ? 'ready' : 'empty')
         return {
           suggestions: items.map((item) => ({
             label: { label: item.label, description: servers[language] },
@@ -56,7 +70,10 @@ export function completions(
           })),
         }
       } catch {
-        if (!stale()) unavailable(true)
+        if (!stale()) {
+          completed = true
+          report('unavailable')
+        }
       }
     },
   })

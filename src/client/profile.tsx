@@ -60,9 +60,6 @@ export function Profile() {
               {initial}
             </div>
             <h2>{user.name}</h2>
-            <p className="profileSub">
-              {user.code} · {roleLabel}
-            </p>
             <div className="profileBadges">
               <Badge value={user.status} />
               <span className="badge profileRole">
@@ -78,7 +75,7 @@ export function Profile() {
                 <Hash />
                 {codeLabel}
               </dt>
-              <dd className="mono">{user.code}</dd>
+              <dd className="mono">{user.code || 'Chưa cung cấp'}</dd>
             </div>
             <div>
               <dt>
@@ -86,13 +83,6 @@ export function Profile() {
                 Họ và tên
               </dt>
               <dd>{user.name}</dd>
-            </div>
-            <div>
-              <dt>
-                <ShieldCheck />
-                Vai trò
-              </dt>
-              <dd>{roleLabel}</dd>
             </div>
             <div>
               <dt>
@@ -113,7 +103,7 @@ export function Profile() {
               <h2>Thông tin liên hệ</h2>
             </div>
 
-            <form
+            <form autoComplete="off"
               className="stack"
               onSubmit={(e) => {
                 e.preventDefault()
@@ -135,7 +125,7 @@ export function Profile() {
                     required
                     type="email"
                     name="email"
-                    autoComplete="email"
+                    autoComplete="off"
                     value={email}
                     onChange={(e) => {
                       setEmail(e.target.value)
@@ -186,7 +176,7 @@ export function Profile() {
               <h2>Đổi mật khẩu</h2>
             </div>
 
-            <form
+            <form autoComplete="off"
               className="stack"
               onSubmit={(e) => {
                 e.preventDefault()
@@ -212,7 +202,7 @@ export function Profile() {
                     maxLength={128}
                     type={showPassword ? 'text' : 'password'}
                     name="old"
-                    autoComplete="current-password"
+                    autoComplete="off"
                     placeholder="Nhập mật khẩu hiện tại"
                     value={oldPassword}
                     onChange={(e) => {
@@ -234,7 +224,8 @@ export function Profile() {
                       maxLength={128}
                       type={showPassword ? 'text' : 'password'}
                       name="password"
-                      autoComplete="new-password"
+                      aria-describedby="new-password-hint"
+                      autoComplete="off"
                       placeholder="Tối thiểu 8 ký tự"
                       value={newPassword}
                       onChange={(e) => {
@@ -247,11 +238,13 @@ export function Profile() {
                     <button
                       type="button"
                       aria-label="Hiện hoặc ẩn mật khẩu"
+                      aria-pressed={showPassword}
                       onClick={() => setShowPassword((v) => !v)}
                     >
                       {showPassword ? <EyeOff /> : <Eye />}
                     </button>
                   </div>
+                  <small id="new-password-hint">Tối thiểu 8 ký tự.</small>
                 </label>
 
                 <label>
@@ -265,7 +258,7 @@ export function Profile() {
                       maxLength={128}
                       type={showPassword ? 'text' : 'password'}
                       name="repeat"
-                      autoComplete="new-password"
+                      autoComplete="off"
                       placeholder="Nhập lại mật khẩu mới"
                       value={repeatPassword}
                       onChange={(e) => {

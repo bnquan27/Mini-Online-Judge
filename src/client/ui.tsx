@@ -6,16 +6,25 @@ import {
   type ReactNode,
   type ComponentProps,
 } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigationType, useSearchParams } from 'react-router-dom'
 import { Search, ChevronLeft, ChevronRight, Inbox, Terminal, X } from 'lucide-react'
 import { cva } from 'class-variance-authority'
 import * as Dialog from '@radix-ui/react-dialog'
-import { labels, type User, type Problem, type Assignment, type Job } from '../shared/model'
+import { labels, requestByteLimit, type User, type Problem, type Assignment, type Job } from '../shared/model'
+import type { ClassData, ClassSummary } from '../shared/classes'
+export type { ClassSummary }
 export type Data = {
+  attemptsUsed: ClassData['attemptsUsed']
+  classroom?: ClassData['classroom']
+  classes?: (Pick<ClassSummary, 'id' | 'name' | 'code' | 'status'> & { ownerId?: number })[]
+  unreadCount?: number
+  invitationCount?: number
+  requestCount?: number
   offline: boolean
+  received?: number
   now: number
   users: User[]
-  problems: Problem[]
+  problems: (Problem & { ownerId?: number | null })[]
   assignments: Assignment[]
   jobs: Job[]
   ranks: Record<string, { name: string; rank: number; self: boolean; values: number[] }[]>
@@ -30,17 +39,23 @@ export type State = Data & {
 }
 export const Context = createContext<State>(null!)
 export const useApp = () => useContext(Context)
-export async function api<T = unknown>(path: string, body?: unknown): Promise<T> {
+export function serverTime({now, received}: Pick<Data, 'now' | 'received'>) {
+  return received !== undefined && now ? now + performance.now() - received : Date.now()
+}
+export async function api<T = unknown>(path: string, body?: unknown, method?: 'DELETE'): Promise<T> {
+  const json = JSON.stringify(body)
+  if (path === 'problems' && json && new Blob([json]).size > requestByteLimit)
+    throw Error('Dữ liệu đề vượt 16.000.000 byte. Hãy giảm kích thước hoặc số lượng test trước khi lưu.')
   let r: Response
   try {
     r = await fetch(
       '/api/' + path,
       body === undefined
-        ? {}
+        ? { method }
         : {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
+            body: json,
           },
     )
   } catch {
@@ -114,15 +129,8 @@ export function Badge({ value }: { value: string }) {
     </span>
   )
 }
-export function Modal({
-  title,
-  children,
-  close,
-}: {
-  title: string
-  children: ReactNode
-  close: () => void
-}) {
+export function Modal({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
+  const [trigger] = useState(() => document.activeElement)
   return (
     <Dialog.Root
       open
@@ -132,7 +140,16 @@ export function Modal({
     >
       <Dialog.Portal>
         <Dialog.Overlay className="shade" />
-        <Dialog.Content className="dialog panel" aria-describedby={undefined}>
+        <Dialog.Content
+          onCloseAutoFocus={(e) => {
+            if (trigger instanceof HTMLElement && trigger.isConnected) {
+              e.preventDefault()
+              trigger.focus()
+            }
+          }}
+          className="dialog panel"
+          aria-describedby={undefined}
+        >
           <div className="row between">
             <Dialog.Title>{title}</Dialog.Title>
             <Dialog.Close aria-label="Đóng">
@@ -145,15 +162,7 @@ export function Modal({
     </Dialog.Root>
   )
 }
-export function Heading({
-  title,
-  hint,
-  children,
-}: {
-  title: string
-  hint?: string
-  children?: ReactNode
-}) {
+export function Heading({ title, hint, children }: { title: string; hint?: string; children?: ReactNode }) {
   return (
     <div className="row between heading">
       <div>
@@ -179,13 +188,18 @@ export function Missing() {
     </Empty>
   )
 }
+export function catalogQuery(search: unknown) {
+  return typeof search === 'string' && /^\?[^#]*$/.test(search) ? search : ''
+}
 export function Grid<T>({
   items,
   columns,
   className = '',
   render,
   search,
+  searchId,
   filters = {},
+  filterLabels,
   action,
   empty = 'Chưa có dữ liệu.',
   extra,
@@ -195,7 +209,9 @@ export function Grid<T>({
   columns: string[]
   render: (v: T) => ReactNode[]
   search?: (v: T) => string
-  filters?: Record<string, (v: T) => string>
+  searchId?: (v: T) => number
+  filters?: Record<string, (v: T) => string | string[]>
+  filterLabels?: Record<string, (value: string) => string>
   action?: (v: T) => void
   empty?: string
   extra?: ReactNode
@@ -208,16 +224,39 @@ export function Grid<T>({
     else p.delete(k)
     set(p, { replace: true })
   }
-  const [term, query] = useState(params.get('q') || '')
+  const urlTerm = params.get('q') || ''
+  const navigation = useNavigationType()
+  const [term, query] = useState(urlTerm)
   const [debounced, delay] = useState(term)
+  useEffect(() => {
+    if (navigation === 'POP') {
+      query(urlTerm)
+      delay(urlTerm)
+    }
+  }, [navigation, urlTerm])
   useEffect(() => {
     const id = setTimeout(() => delay(term), 180)
     return () => clearTimeout(id)
   }, [term])
-  const rows = items.filter(
-    (x) =>
-      (!search || search(x).toLowerCase().includes(debounced.toLowerCase())) &&
-      Object.entries(filters).every(([k, f]) => !params.get(k) || params.get(k) === f(x)),
+  const termToMatch = debounced.trim().toLowerCase()
+  const id = searchId && /^#?(\d+)$/.exec(termToMatch)?.[1]
+  const options = Object.entries(filters).map(([k, f]) => {
+    const values = new Set(items.flatMap(f).filter(Boolean))
+    const selected = params.get(k) || ''
+    return { k, f, values, value: values.has(selected) ? selected : '' }
+  })
+  const filtered = items.filter((x) =>
+    options.every(({ f, value }) => {
+      if (!value) return true
+      const field = f(x)
+      return Array.isArray(field) ? field.includes(value) : field === value
+    }),
+  )
+  const byId = id && searchId && (termToMatch.startsWith('#') || filtered.some((x) => searchId(x) === Number(id)))
+  const rows = filtered.filter((x) =>
+    byId && searchId
+      ? searchId(x) === Number(id)
+      : !search || search(x).toLowerCase().includes(termToMatch),
   )
   const pages = Math.max(1, Math.ceil(rows.length / 12)),
     page = Math.min(pages, Math.max(1, Number(params.get('page')) || 1))
@@ -228,10 +267,10 @@ export function Grid<T>({
           {search && (
             <label className="search">
               <Search />
-              <input
+              <input autoComplete="off"
                 type="search"
                 aria-label="Tìm kiếm"
-                placeholder="Tìm kiếm"
+                placeholder={searchId ? 'Tên đề hoặc #mã bài nộp' : 'Tìm kiếm'}
                 value={term}
                 onChange={(e) => {
                   query(e.target.value)
@@ -240,17 +279,17 @@ export function Grid<T>({
               />
             </label>
           )}
-          {Object.entries(filters).map(([k, f]) => (
+          {options.map(({ k, values, value }) => (
             <select
               aria-label={k}
               key={k}
-              value={params.get(k) || ''}
+              value={value}
               onChange={(e) => change(k, e.target.value)}
             >
               <option value="">{k}</option>
-              {[...new Set(items.map(f))].filter(Boolean).map((v) => (
+              {[...values].map((v) => (
                 <option key={v} value={v}>
-                  {labels[v] || v}
+                  {filterLabels?.[k]?.(v) ?? labels[v] ?? v}
                 </option>
               ))}
             </select>
@@ -272,7 +311,9 @@ export function Grid<T>({
               {rows.slice((page - 1) * 12, page * 12).map((v, i) => (
                 <tr key={i} className={action ? 'clickable' : ''} onClick={() => action?.(v)}>
                   {render(v).map((cell, k) => (
-                    <td key={k}>{cell}</td>
+                    <td key={k} data-label={columns[k]}>
+                      {cell}
+                    </td>
                   ))}
                 </tr>
               ))}
@@ -317,6 +358,77 @@ export function Grid<T>({
           </button>
         </div>
       )}
+    </div>
+  )
+}
+
+export function useClassQuery<T>(path: string) {
+  const { user, now } = useApp()
+  const key = user.id + ':' + path
+  const [state, set] = useState<{ key: string; value?: T; error?: string }>()
+  const [version, reload] = useState(0)
+  useEffect(() => {
+    let current = true
+    if (path)
+      api<T>(path).then(
+        (value) => {
+          if (current) set({ key, value })
+        },
+        (e) => {
+          if (current) set({ key, error: e.message })
+        },
+      )
+    return () => {
+      current = false
+    }
+  }, [key, path, now, version])
+  return {
+    value: state?.key === key ? state.value : undefined,
+    error: state?.key === key ? state.error : undefined,
+    retry: () => reload((v) => v + 1),
+  }
+}
+
+export function ClassLoad({ error, retry }: { error?: string; retry: () => void }) {
+  return error ? (
+    <Empty>
+      <p role="alert">{error}</p>
+      <Button onClick={retry}>Thử lại</Button>
+    </Empty>
+  ) : (
+    <div className="loading" role="status">
+      Đang tải…
+    </div>
+  )
+}
+
+export type ResultPage<T> = { items: T[]; total: number; page: number; pageSize: number }
+export function ClassPager({
+  page,
+  pageSize,
+  total,
+  onPage,
+}: {
+  page: number
+  pageSize: number
+  total: number
+  onPage: (p: number) => void
+}) {
+  return total <= pageSize && page === 1 ? null : (
+    <div className="row">
+      <Button variant="outline" disabled={page === 1} onClick={() => onPage(page - 1)}>
+        Trang trước
+      </Button>
+      <span>
+        Trang {page} / {Math.max(1, Math.ceil(total / pageSize))}
+      </span>
+      <Button
+        variant="outline"
+        disabled={page * pageSize >= total}
+        onClick={() => onPage(page + 1)}
+      >
+        Trang sau
+      </Button>
     </div>
   )
 }

@@ -3,7 +3,7 @@ let state: Awaited<ReturnType<BrowserContext['storageState']>>
 test.beforeAll(async ({ browser, baseURL }) => {
   const page = await browser.newPage({ baseURL })
   await page.goto('/login')
-  await page.getByLabel('Email').fill('student@demo.vn')
+  await page.getByLabel('Email').fill('huytg@email.com')
   await page.locator('[name=password]').fill(process.env.DEMO_PASSWORD || 'MiniJudge@123')
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
   await expect(page).toHaveURL(/\/dashboard$/)

@@ -5,7 +5,7 @@
   "scripts": {
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build --bundles nsis",
-    "test": "vitest run tests/api.test.ts tests/worker.test.ts",
+    "test": "vitest run .test.ts",
     "dev": "concurrently npm:api npm:client",
     "api": "tsx src/server/main.ts",
     "client": "vite",
@@ -42,6 +42,7 @@
     "dockerode": "^5.0.1",
     "drizzle-orm": "^0.45.4",
     "exceljs": "^4.4.0",
+    "jszip": "3.10.2",
     "fastify": "^5.12.10",
     "katex": "^0.19.1",
     "lucide-react": "^1.94.0",

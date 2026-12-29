@@ -24,7 +24,6 @@ jobs:
     env:
       APP_PORT: 3010
       ORIGIN: http://localhost:3010
-      LOCAL_DEMO: ${{ matrix.suite == 'demo' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

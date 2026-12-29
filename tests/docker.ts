@@ -15,7 +15,7 @@ async function call(path: string, body?: object) {
   return result
 }
 await call('auth/login', {
-  email: 'teacher@demo.vn',
+  email: 'anhnm@email.com',
   password: process.env.DEMO_PASSWORD || 'MiniJudge@123',
 })
 const cpp = '#include <iostream>\nint main(){long long a,b;std::cin>>a>>b;std::cout<<a+b;}'

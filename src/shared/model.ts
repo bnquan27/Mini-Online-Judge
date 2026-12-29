@@ -3,14 +3,15 @@ import type { Signature } from './solution'
 import { z } from 'zod'
 export type User = {
   id: number
-  code: string
+  code: string | null
   name: string
   email: string
   status: string
-  role: string
+  role: 'student' | 'instructor'
   temporary: boolean
   reason?: string
 }
+export const requestByteLimit = 16_000_000
 const text = z.string().max(65536),
   num = z.int().nonnegative(),
   flag = z.boolean()
@@ -19,6 +20,11 @@ export const problem = z.object({
   slug: z.string().regex(/^[a-z0-9-]{1,80}$/),
   title: z.string().trim().min(1).max(180),
   status: z.enum(['DRAFT', 'PUBLIC', 'PRIVATE', 'ARCHIVED']),
+  publishPublic: z.boolean().optional(),
+  classIds: z
+    .array(z.int().positive())
+    .refine((ids) => new Set(ids).size === ids.length)
+    .optional(),
   difficulty: z.enum(['Dễ', 'Trung bình', 'Khó']),
   tags: text,
   statement: text,
@@ -54,17 +60,21 @@ export const problem = z.object({
     .max(100),
 })
 export type Problem = z.infer<typeof problem> & {
+  ownerId?: number
+  authorName?: string
+  practiceAllowed?: boolean
   solved?: string
   rate?: number
 }
 export type Case = Problem['tests'][number]
 export const assignment = z.object({
+  classId: z.int().positive(),
   id: num,
   title: z.string().trim().min(1).max(180),
   status: z.enum(['DRAFT', 'ASSIGNED', 'ARCHIVED']),
-  open: num,
-  due: num,
-  end: num,
+  open: num.max(8640000000000000),
+  due: num.max(8640000000000000),
+  end: num.max(8640000000000000),
   penalty: num.max(100),
   limit: num,
   last: flag,
@@ -83,7 +93,23 @@ export const assignment = z.object({
     )
     .max(100),
 })
-export type Assignment = z.infer<typeof assignment>
+export type Assignment = z.infer<typeof assignment> & {
+  closedAt?: number
+  publishAt?: number
+  closeReason?: string
+}
+export const noticeCategory = z.enum(['class', 'assignment', 'grade', 'system'])
+export const invitationTitle = 'Bạn được mời tham gia lớp'
+export type Notice = {
+  classId?: number | null
+  announcement?: boolean
+  id: number
+  category: z.infer<typeof noticeCategory>
+  title: string
+  body: string
+  created: number
+  read: boolean
+}
 export type Result = {
   index: number
   verdict: string
@@ -141,6 +167,7 @@ export const initialProblem: Problem = {
   exact: false,
 }
 export const initialAssignment: Assignment = {
+  classId: 0,
   id: 0,
   title: '',
   status: 'DRAFT',
@@ -157,6 +184,7 @@ export const initialAssignment: Assignment = {
   live: false,
   items: [],
 }
+export const closesAt = (a: Assignment) => a.closedAt ?? (a.end || a.due)
 export function phase(a: Assignment, t = Date.now()) {
   return a.status === 'DRAFT'
     ? 'Bản nháp'
@@ -164,27 +192,23 @@ export function phase(a: Assignment, t = Date.now()) {
       ? 'Lưu trữ'
       : t < a.open
         ? 'Sắp mở'
-        : t < a.due
-          ? 'Đang mở'
-          : t < (a.end || a.due)
-            ? 'Nộp muộn'
-            : 'Đã đóng'
+        : t >= closesAt(a)
+          ? 'Đã đóng'
+          : t < a.due
+            ? 'Đang mở'
+            : 'Nộp muộn'
 }
-export const published = (a: Assignment, t = Date.now()) => !a.delay || t >= (a.end || a.due)
-export function chosen(jobs: Job[], last: boolean) {
+export const published = (a: Assignment, t = Date.now()) => !a.delay || t >= (a.publishAt ?? closesAt(a))
+export function chosen<T extends { id: number; score?: number; status: string }>(jobs: T[], last: boolean) {
   return jobs
-    .filter((j) => j.score != null)
+    .filter((j): j is T & { score: number } => j.score != null)
     .sort((a, b) => (last ? b.id - a.id : b.score! - a.score! || a.id - b.id))[0]
 }
 export function scoreChange(job: Job, jobs: Job[]) {
   if (job.kind !== 'SUBMIT' || job.score == null) return
   const previous = jobs.filter(
     (j) =>
-      j.id < job.id &&
-      j.kind === 'SUBMIT' &&
-      j.uid === job.uid &&
-      j.pid === job.pid &&
-      j.aid === job.aid,
+      j.id < job.id && j.kind === 'SUBMIT' && j.uid === job.uid && j.pid === job.pid && j.aid === job.aid,
   )
   const best = chosen(previous, false)?.score
   if (best != null) return Number((job.score - best).toFixed(2))

@@ -6,9 +6,9 @@ import 'monaco-editor/esm/vs/basic-languages/javascript/javascript.contribution'
 import 'monaco-editor/esm/vs/basic-languages/typescript/typescript.contribution'
 import 'monaco-editor/esm/vs/basic-languages/java/java.contribution'
 import 'monaco-editor/esm/vs/editor/contrib/linesOperations/browser/linesOperations'
-import { useRef, useEffect, useState } from 'react'
+import { useRef, useEffect } from 'react'
 import { initVimMode } from 'monaco-vim'
-import { completions } from './completions'
+import { completions, type LspAvailability } from './completions'
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api'
 import Worker from 'monaco-editor/esm/vs/editor/editor.worker?worker'
 import 'monaco-editor/esm/vs/basic-languages/cpp/cpp.contribution'
@@ -26,6 +26,7 @@ export default function Editor({
   accessible = false,
   vim = false,
   lsp = false,
+  onLsp,
 }: {
   value: string
   language: Language
@@ -35,9 +36,9 @@ export default function Editor({
   accessible?: boolean
   vim?: boolean
   lsp?: boolean
+  onLsp?: (state: LspAvailability) => void
 }) {
   const status = useRef<HTMLDivElement>(null)
-  const [unavailable, setUnavailable] = useState(false)
   const normal = useRef(false)
   const adapter = useRef<ReturnType<typeof initVimMode> | null>(null)
   const ref = useRef<HTMLDivElement>(null),
@@ -93,7 +94,6 @@ export default function Editor({
   }, [language, vim])
   useEffect(() => {
     const ed = instance.current!
-    setUnavailable(false)
     ed.updateOptions({
       quickSuggestions: lsp,
       quickSuggestionsDelay: 280,
@@ -101,9 +101,15 @@ export default function Editor({
       wordBasedSuggestions: 'off',
     })
     if (!lsp) return
-    const provider = completions(ed, language, () => normal.current, setUnavailable)
-    return () => provider.dispose()
-  }, [language, lsp])
+    let active = true
+    const provider = completions(ed, language, () => normal.current, state => {
+      if (active) onLsp?.(state)
+    })
+    return () => {
+      active = false
+      provider.dispose()
+    }
+  }, [language, lsp, onLsp])
   useEffect(() => {
     const ed = instance.current!
     if (ed.getValue() !== value) ed.setValue(value)
@@ -118,7 +124,6 @@ export default function Editor({
     <>
       <div className="editor" ref={ref} title="Nhấn Escape để dùng Tab rời trình soạn thảo" />
       {vim && <div className="vimStatus" ref={status} aria-label="Vim" />}
-      {unavailable && <small role="status">LSP chưa sẵn sàng. Nhấn Ctrl + Space để thử lại.</small>}
     </>
   )
 }

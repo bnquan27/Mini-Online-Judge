@@ -1,12 +1,14 @@
 # Mini Online Judge
 
-Ứng dụng tiếng Việt cho một lớp học. React, Vite, Monaco và Fastify dùng chung origin. Drizzle truy vấn PostgreSQL. Worker nhận từng lượt chấm qua PostgreSQL và chạy mã trong container Docker Linux.
+**Bản quay Mini Online Judge:** xem [BUILD.md](BUILD.md) để dựng Web tại cổng 3047 hoặc Desktop tại 3049. Các lệnh Web dùng cổng 3000 ở dưới dành cho môi trường phát triển khác.
 
-## Mini Judge cho Windows x64 (Tauri 2)
+React, Vite, Monaco và Fastify dùng chung origin. Drizzle truy vấn PostgreSQL. Worker nhận từng lượt chấm qua PostgreSQL và chạy mã trong container Docker Linux.
 
-Chạy `Mini Judge_1.1.1_x64-setup.exe`, sau đó mở **Mini Judge** từ Start. Máy cần WebView2 và Docker Desktop cho Windows ở chế độ Linux containers. Hoàn tất thiết lập Docker Desktop lần đầu. Mini Judge tự mở Docker Desktop khi cần và dùng context `desktop-linux`. Không cần cài Ubuntu riêng. Lần đầu cần Internet để tải image và build app. Các lần sau dùng lại image đã có. Không cần cài Node.js hoặc Rust để sử dụng bộ cài.
+## Mini Online Judge cho Windows x64 (Tauri 2)
 
-Bản desktop chạy ở `http://localhost:3030` và dùng project Compose `mini-judge-desktop` cùng volume PostgreSQL riêng. Hai tài khoản demo giống bảng bên dưới. Không nhập dữ liệu từ bản web ở cổng 3000. Chỉ dùng trên máy demo với mã tin cậy vì worker dùng Docker socket. Đóng cửa sổ không xóa dữ liệu. Khi cần dừng dịch vụ, đóng Mini Judge rồi dừng nhóm `mini-judge-desktop` trong Docker Desktop. Dữ liệu của bản cũ chạy Docker Engine trong Ubuntu vẫn nằm trong volume của Ubuntu và chưa được chuyển tự động sang Docker Desktop. Nhật ký khởi động ở `%LOCALAPPDATA%\vn.minijudge.desktop\logs\startup.log`.
+Chạy `Mini Online Judge_1.1.1_x64-setup.exe`, sau đó mở **Mini Online Judge** từ Start. Máy cần WebView2 và Docker Desktop cho Windows ở chế độ Linux containers. Hoàn tất thiết lập Docker Desktop lần đầu. Mini Online Judge tự mở Docker Desktop khi cần và dùng context `desktop-linux`. Không cần cài Ubuntu riêng. Lần đầu cần Internet để tải image và build app. Các lần sau dùng lại image đã có. Không cần cài Node.js hoặc Rust để sử dụng bộ cài.
+
+Bản desktop chạy ở `http://localhost:3049` và dùng project Compose `mjfilmwin` cùng volume PostgreSQL riêng. Hai tài khoản demo giống bảng bên dưới. Không nhập dữ liệu từ bản web ở cổng 3000. Chỉ dùng trên máy demo với mã tin cậy vì worker dùng Docker socket. Đóng cửa sổ không xóa dữ liệu. Khi cần dừng dịch vụ, đóng Mini Online Judge rồi dừng nhóm `mjfilmwin` trong Docker Desktop. Dữ liệu của bản cũ chạy Docker Engine trong Ubuntu vẫn nằm trong volume của Ubuntu và chưa được chuyển tự động sang Docker Desktop. Nhật ký khởi động ở `%LOCALAPPDATA%\vn.minijudge.film\logs\startup.log`.
 
 Để tạo lại bộ cài từ mã nguồn, dùng Node.js 24, Rust stable MSVC x64, Visual Studio Build Tools với Desktop development with C++ và Windows SDK.
 
@@ -15,7 +17,7 @@ npm ci
 npm run desktop:build
 ```
 
-Bộ cài nằm trong `src-tauri/target/release/bundle/nsis/`. Dùng `npm run desktop:dev` khi phát triển. Đóng mọi cửa sổ Mini Judge trước khi chạy `node scripts/test-desktop.mjs`. Kiểm thử mở bản release với hồ sơ WebView2 riêng, đăng nhập sinh viên demo và chạy mẫu Two Sum bằng C++ và Python trên dữ liệu desktop.
+Bộ cài nằm trong `src-tauri/target/release/bundle/nsis/`. Dùng `npm run desktop:dev` khi phát triển. Đóng mọi cửa sổ Mini Online Judge trước khi chạy `node scripts/test-desktop.mjs`. Kiểm thử mở bản release với hồ sơ WebView2 riêng, đăng nhập sinh viên demo và chạy mẫu Two Sum bằng C++ và Python trên dữ liệu desktop.
 
 ## Windows với Ubuntu 24.04 trong WSL 2
 
@@ -25,15 +27,13 @@ Mở PowerShell tại thư mục dự án. Docker Engine và Compose trên máy 
 wsl -d Ubuntu-24.04 -u root -- docker compose up --no-build --pull never
 ```
 
-Mở [Mini Judge](http://localhost:3000). Nhấn Ctrl+C để dừng. Dữ liệu vẫn nằm trong volume PostgreSQL.
+Mở [Mini Online Judge](http://localhost:3000). Nhấn Ctrl+C để dừng. Dữ liệu vẫn nằm trong volume PostgreSQL.
 
 Sau khi thay đổi mã nguồn, dùng `wsl -d Ubuntu-24.04 -u root -- docker compose up --build`. Nếu `.env` chưa có `TOOLS_IMAGE`, chạy `npm ci` và `npm run prepare-images -- --wsl` trước lần build đầu. Lệnh chuẩn bị lưu digest GCC, Python và ID image của bộ công cụ vào `.env` trên máy.
 
-### Điền sẵn tài khoản trên localhost
+### Đăng nhập trên localhost
 
-Trên máy demo này, `LOCAL_DEMO=true` trong `.env` bật hai nút **Sinh viên** và **Giảng viên** tại [trang đăng nhập](http://localhost:3000/login). Chọn vai trò rồi nhấn **Đăng nhập**. Hai nút dùng mật khẩu mẫu trong bảng dưới đây. API vẫn kiểm tra mật khẩu.
-
-Chỉ dùng tùy chọn này trên máy demo riêng vì bản build chứa thông tin đăng nhập mẫu. Để tắt, đặt `LOCAL_DEMO=false` rồi build lại app. Kiểm tra cả hai vai trò bằng `npx tsx tests/demo-login.ts` khi đã bật chế độ demo và cài Chromium.
+Nhập email và mật khẩu trong bảng tài khoản mẫu. Hệ thống mở trang tổng quan theo vai trò của tài khoản.
 
 ## Demo có chấm bài trên máy có Docker CLI
 
@@ -50,8 +50,8 @@ Mở [localhost:3000](http://localhost:3000) bằng đúng tên miền này đ�
 
 | Vai trò | Email | Mật khẩu demo |
 | --- | --- | --- |
-| Giảng viên | teacher@demo.vn | MiniJudge@123 |
-| Sinh viên | student@demo.vn | MiniJudge@123 |
+| Giảng viên | anhnm@email.com | MiniJudge@123 |
+| Sinh viên | huytg@email.com | MiniJudge@123 |
 
 Đặt `DEMO_PASSWORD` trong `.env` trước lần khởi tạo đầu nếu muốn thay giá trị mặc định. API tạo hai tài khoản và hai đề khi bảng người dùng còn trống. Tài khoản đăng ký mới cần giảng viên duyệt.
 
@@ -67,7 +67,7 @@ Trong IDE, mở **Cài đặt** trên thanh công cụ. Hai tùy chọn được
 - **Chế độ Vim** mặc định tắt. Khi bật, thanh dưới trình soạn thảo hiển thị chế độ hiện tại. Dùng `h j k l` để di chuyển, `w` để sang từ kế tiếp, `dw` để xóa từ, `o` để mở dòng bên dưới, `O` để mở dòng bên trên, `A` để nhập cuối dòng, `v` để chọn, `i` để nhập và `Esc` để về Normal. Dùng `Esc` rồi `Tab` để chuyển tiêu điểm ra khỏi trình soạn thảo.
 - **Gợi ý mã từ LSP** bật mặc định trong Docker. Khi nhập mã, dùng `Ctrl + Space` để yêu cầu gợi ý hoặc gõ dấu chấm sau tên biến. Chọn mục bằng phím mũi tên và nhấn Enter. Khi dùng Vim, nhập trong chế độ Insert. Ví dụ, thử `nums.pus` với `std::vector<int> nums` trong C++ sau khi thêm `#include <vector>`, hoặc `nums.app` với `nums = []` trong Python.
 
-Mỗi yêu cầu gợi ý gửi nội dung bản nháp và vị trí con trỏ tới API Mini Judge. Dịch vụ Docker `lsp` chạy các máy chủ ngôn ngữ trong bảng dưới đây, không gắn Docker socket, không kết nối PostgreSQL và không mở cổng ra máy chủ. Khi bật LSP, IDE gửi tên ngôn ngữ lúc mở đề hoặc chuyển ngôn ngữ để máy chủ chuẩn bị thư viện bằng mã mẫu nội bộ. Rust và Java báo trạng thái sẵn sàng. Với C#, dịch vụ chờ kết quả phân tích tài liệu đầu tiên. Sau tối đa 8,5 giây chờ tín hiệu, dịch vụ thử yêu cầu gợi ý trực tiếp.
+Mỗi yêu cầu gợi ý gửi nội dung bản nháp và vị trí con trỏ tới API Mini Online Judge. Dịch vụ Docker `lsp` chạy các máy chủ ngôn ngữ trong bảng dưới đây, không gắn Docker socket, không kết nối PostgreSQL và không mở cổng ra máy chủ. Khi bật LSP, IDE gửi tên ngôn ngữ lúc mở đề hoặc chuyển ngôn ngữ để máy chủ chuẩn bị thư viện bằng mã mẫu nội bộ. Rust và Java báo trạng thái sẵn sàng. Với C#, dịch vụ chờ kết quả phân tích tài liệu đầu tiên. Sau tối đa 8,5 giây chờ tín hiệu, dịch vụ thử yêu cầu gợi ý trực tiếp.
 
 Mỗi tài khoản có phiên riêng cho từng ngôn ngữ. Sau 90 giây không hoạt động, máy chủ đóng tài liệu và giữ tiến trình cùng dữ liệu thư viện đã phân tích tối đa 10 phút tính từ lần dùng cuối. Dịch vụ giữ tối đa 10 phiên, ưu tiên thu hồi phiên đã đóng tài liệu rồi tới phiên rảnh lâu nhất khi đầy hoặc khi bộ nhớ sử dụng vượt 78% giới hạn cgroup v2 sau khi trừ bộ nhớ đệm tệp không hoạt động. Dịch vụ không thu hồi phiên đang xử lý để nhường chỗ. C++ tắt chỉ mục thư viện chuẩn của clangd nên hãy khai báo các tệp tiêu đề cần dùng.
 
@@ -105,7 +105,7 @@ Bài **Two Sum** nhận số lượng phần tử và số đích ở dòng đ�
 Workflow [CI](.github/workflows/ci.yml) chạy khi mở, mở lại hoặc cập nhật PR và khi push lên `main`. Mỗi nhóm chạy trên một máy Ubuntu riêng với Node.js 24, Chromium, PostgreSQL, app và worker Docker. Không cần đưa `.env` hoặc mật khẩu cá nhân lên GitHub.
 
 - **Docker / live** chạy build, Vitest và toàn bộ `*.spec.ts`, `*.live.ts` qua `npm run e2e:live` trên app thật ở cổng 3010.
-- **Docker / demo** bật `LOCAL_DEMO`, kiểm tra đăng nhập cả hai vai trò rồi chạy `npm run smoke` để kiểm tra kết quả chấm C++ và Python.
+- **Docker / demo** kiểm tra đăng nhập cả hai vai trò rồi chạy `npm run smoke` để kiểm tra kết quả chấm C++ và Python.
 
 Khi có lỗi, mở tab **Actions** và xem bước thất bại cùng nhật ký **Diagnose failures**. Workflow dọn các container và volume kiểm thử sau mỗi lượt chạy.
 

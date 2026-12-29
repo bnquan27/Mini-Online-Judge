@@ -39,7 +39,7 @@ async function post(client: APIRequestContext, path: string, data: object) {
 }
 function login(client: APIRequestContext, user: string) {
   return post(client, 'auth/login', {
-    email: user + '@demo.vn',
+    email: user === 'teacher' ? 'anhnm@email.com' : 'huytg@email.com',
     password: process.env.DEMO_PASSWORD || 'MiniJudge@123',
   })
 }

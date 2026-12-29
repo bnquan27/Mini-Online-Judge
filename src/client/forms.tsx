@@ -1,256 +1,19 @@
+import { publicationIssues } from '../shared/publication'
 import { languages } from '../shared/languages'
-import { useState, useEffect, useRef } from 'react'
-import { useNavigate, useParams, Link } from 'react-router-dom'
+import { useState, useRef } from 'react'
+import { useLocation, useNavigate, useParams, Link, Navigate } from 'react-router-dom'
 import { Plus, Copy, Trash2, GripVertical, ArrowUp } from 'lucide-react'
-import { initialProblem, scoreText, lang, labels, type User, type Problem } from '../shared/model'
-import { api, Heading, Grid, Badge, Modal, useApp, useAction, Missing, Button } from './ui'
+import { initialProblem, scoreText, lang, labels, type Problem } from '../shared/model'
+import { api, catalogQuery, Heading, Badge, useApp, useAction, Missing, Button } from './ui'
 import { Statement } from './markdown'
-export function useDirty(dirty: boolean) {
-  useEffect(() => {
-    if (!dirty) return
-    const leave = (e: BeforeUnloadEvent) => {
-      e.preventDefault()
-    }
-    const click = (e: MouseEvent) => {
-      const a = (e.target as Element).closest('a')
-      if (a && !a.hash && !confirm('Bỏ thay đổi chưa lưu?')) {
-        e.stopPropagation()
-        e.preventDefault()
-      }
-    }
-    window.addEventListener('beforeunload', leave)
-    document.addEventListener('click', click, true)
-    return () => {
-      window.removeEventListener('beforeunload', leave)
-      document.removeEventListener('click', click, true)
-    }
-  }, [dirty])
-}
-const blank = {
-  id: 0,
-  code: '',
-  name: '',
-  email: '',
-  status: '',
-  role: 'student',
-  temporary: false,
-}
+import { useDirty } from './dirty'
+import { confirmAction, notify } from './dialogs'
+import { ProblemNav, StatementImport } from './problem-tools'
+import './catalog.css'
+import { CaseTransfer } from './case-transfer'
+export { useDirty }
 export function Students() {
-  const { users, refresh } = useApp(),
-    [edit, set] = useState<User>(),
-    [temps, show] = useState<string[]>([]),
-    [selected, pick] = useState<number[]>([]),
-    [preview, upload] = useState<User[]>([])
-  const { run, busy, error } = useAction()
-  function save(action: string, list = edit ? [edit] : []) {
-    if (action !== 'edit' && !confirm('Xác nhận thao tác cho ' + list.length + ' sinh viên?')) return
-    run(async () => {
-      const issued: string[] = []
-      const conflicts: User[] = []
-      try {
-        for (const v of list) {
-          try {
-            const { temp } = await api<{ temp?: string }>('users', {
-              ...v,
-              action,
-            })
-            if (temp) issued.push(v.code + ' · ' + temp)
-          } catch (error) {
-            if (
-              !preview.length ||
-              action !== 'create' ||
-              !(error instanceof Error && 'status' in error && error.status === 409)
-            )
-              throw error
-            conflicts.push(v)
-          }
-        }
-        set(undefined)
-        pick([])
-        upload(conflicts)
-      } finally {
-        show(issued)
-        await refresh()
-      }
-    })
-  }
-  function issue(v: User, i: number) {
-    if (
-      users.some((u) => u.code === v.code || u.email === v.email) ||
-      preview.slice(0, i).some((u) => u.code === v.code || u.email === v.email)
-    )
-      return 'Trùng MSSV hoặc email'
-    return /^[a-zA-Z0-9_-]{1,30}$/.test(v.code) && v.name.length >= 2 && /^\S+@\S+\.\w+$/.test(v.email)
-      ? ''
-      : 'Kiểm tra dữ liệu'
-  }
-  return (
-    <>
-      <Heading title="Sinh viên" hint="Quản lý tài khoản và yêu cầu tham gia lớp.">
-        <button
-          onClick={() =>
-            run(async () => {
-              const { Workbook } = await import('exceljs'),
-                book = new Workbook()
-              const sheet = book.addWorksheet('Sinh viên')
-              sheet.addRow(['MSSV', 'Họ tên', 'Email'])
-              sheet.getColumn(1).numFmt = '@'
-              const link = document.createElement('a')
-              link.download = 'sinh-vien.xlsx'
-              link.href = URL.createObjectURL(new Blob([await book.xlsx.writeBuffer()]))
-              link.click()
-              setTimeout(() => URL.revokeObjectURL(link.href), 2000)
-            })
-          }
-        >
-          Tải mẫu
-        </button>
-        <label className="button">
-          Nhập Excel
-          <input
-            hidden
-            type="file"
-            accept=".xlsx"
-            onChange={(e) => {
-              const file = e.target.files?.[0]
-              if (file)
-                run(async () => {
-                  const { Workbook } = await import('exceljs'),
-                    book = new Workbook()
-                  await book.xlsx.load(await file.arrayBuffer())
-                  const rows: User[] = []
-                  book.worksheets[0].eachRow((row, n) => {
-                    if (n > 1)
-                      rows.push({
-                        ...blank,
-                        code: row.getCell(1).text.trim(),
-                        name: row.getCell(2).text.trim(),
-                        email: row.getCell(3).text.trim().toLowerCase(),
-                      })
-                  })
-                  if (!rows.length) throw Error('Tệp trống.')
-                  upload(rows)
-                })
-              e.target.value = ''
-            }}
-          />
-        </label>
-        <Button onClick={() => set(blank)}>
-          <Plus />
-          Thêm sinh viên
-        </Button>
-      </Heading>
-      {!edit && error}
-      {!!selected.length && (
-        <button
-          disabled={busy}
-          onClick={() =>
-            save(
-              'approve',
-              users.filter((u) => selected.includes(u.id)),
-            )
-          }
-        >
-          Duyệt {selected.length} yêu cầu
-        </button>
-      )}
-      <Grid
-        items={users}
-        columns={['', 'MSSV', 'Họ tên', 'Email', 'Trạng thái', '']}
-        filters={{ 'Trạng thái': (u) => u.status }}
-        search={(u) => u.code + u.name + u.email}
-        render={(u) => [
-          u.status === 'PENDING' && (
-            <input
-              aria-label={'Chọn ' + u.name}
-              type="checkbox"
-              checked={selected.includes(u.id)}
-              onChange={(e) =>
-                pick(e.target.checked ? [...selected, u.id] : selected.filter((x) => x !== u.id))
-              }
-            />
-          ),
-          u.code,
-          u.name,
-          u.email,
-          <Badge value={u.status} />,
-          <button onClick={() => set(u)}>Chi tiết</button>,
-        ]}
-      />
-      {edit && (
-        <Modal title={edit.id ? 'Thông tin sinh viên' : 'Thêm sinh viên'} close={() => set(undefined)}>
-          <form
-            className="stack"
-            onSubmit={(e) => {
-              e.preventDefault()
-              save(edit.id ? 'edit' : 'create')
-            }}
-          >
-            {(['code', 'name', 'email'] as const).map((k, i) => (
-              <label key={k}>
-                {['MSSV', 'Họ tên', 'Email'][i]}
-                <input
-                  required
-                  type={i === 2 ? 'email' : 'text'}
-                  value={edit[k]}
-                  onChange={(e) => set({ ...edit, [k]: e.target.value })}
-                />
-              </label>
-            ))}
-            {edit.status === 'PENDING' && (
-              <label>
-                Lý do từ chối
-                <input onChange={(e) => set({ ...edit, reason: e.target.value })} />
-              </label>
-            )}
-            {error}
-            <fieldset className="row" disabled={busy}>
-              <Button>Lưu</Button>
-              {Object.entries(
-                edit.status === 'PENDING'
-                  ? { approve: 'Duyệt', reject: 'Từ chối' }
-                  : edit.status === 'ACTIVE'
-                    ? { lock: 'Khóa', reset: 'Đặt lại mật khẩu' }
-                    : edit.status === 'LOCKED'
-                      ? { unlock: 'Mở khóa' }
-                      : {},
-              ).map(([k, v]) => (
-                <button key={k} type="button" onClick={() => save(k)}>
-                  {v}
-                </button>
-              ))}
-            </fieldset>
-          </form>
-        </Modal>
-      )}
-      {preview.length > 0 && !temps.length && (
-        <Modal title="Xem trước" close={() => upload([])}>
-          {preview.map((u, i) => (
-            <p key={i}>
-              {i + 2}. {u.code} · {u.name} · {u.email} · {issue(u, i) || 'Hợp lệ'}
-            </p>
-          ))}
-          {error}
-          <Button
-            disabled={busy || !preview.some((v, i) => !issue(v, i))}
-            onClick={() =>
-              save(
-                'create',
-                preview.filter((u, i) => !issue(u, i)),
-              )
-            }
-          >
-            Tạo các dòng hợp lệ
-          </Button>
-        </Modal>
-      )}
-      {!!temps.length && (
-        <Modal title="Mật khẩu tạm · chỉ hiện một lần" close={() => show([])}>
-          <pre>{temps.join('\n')}</pre>
-        </Modal>
-      )}
-    </>
-  )
+  return <Navigate to="/teacher/classes" replace />
 }
 export function reorder<T>(items: T[], from: number, to: number) {
   const list = [...items]
@@ -258,37 +21,94 @@ export function reorder<T>(items: T[], from: number, to: number) {
   return list
 }
 export function ProblemForm() {
-  const { problems, refresh } = useApp(),
+  const { problems, refresh, user, classes } = useApp(),
     { id } = useParams(),
     nav = useNavigate()
+  const { state } = useLocation()
   const original = problems.find((p) => p.id === Number(id)) || initialProblem
   const [p, set] = useState(original),
+    [template, selectTemplate] = useState(original.languages[0]),
     [auto, slugify] = useState(!id),
     drag = useRef(0)
-  const { busy, run, error } = useAction()
-  useDirty(p !== original && JSON.stringify(p) !== JSON.stringify(original))
-  if (id && !original.id) return <Missing />
+  const { busy, run, error, clearError } = useAction()
+  const initialPublic = original.status === 'PUBLIC' || (original.status === 'DRAFT' && original.publishPublic === true)
+  const [isPublic, publish] = useState(initialPublic)
+  const leave = useDirty(
+    isPublic !== initialPublic ||
+      (p !== original && JSON.stringify(p) !== JSON.stringify(original)),
+  )
+  if (id && (!original.id || original.ownerId !== user.id)) return <Missing />
   function update(fields: Partial<Problem>) {
-    set({ ...p, ...fields })
+    clearError()
+    set((current) => ({ ...current, ...fields }))
   }
+  const available = (classes ?? []).filter(
+    (c) => c.status === 'ACTIVE' && (c.ownerId == null || c.ownerId === user.id),
+  )
+  const classIds = available.filter((c) => p.classIds?.includes(c.id)).map((c) => c.id)
   const sum = p.tests.reduce((s, t) => s + t.weight, 0)
-  function save(status: Problem['status'], duplicate = false) {
-    if (status !== 'DRAFT' && !confirm('Xác nhận chuyển đề sang ' + labels[status] + '?')) return
+  const language = p.languages.includes(template) ? template : p.languages[0]
+  async function finish(message: string, savedId?: number) {
+    await refresh()
+    leave()
+    nav({ pathname: '/teacher/problems', search: catalogQuery(state?.catalogSearch) }, {
+      replace: true,
+      state: { savedId },
+    })
+    notify(message)
+  }
+  function remove() {
     run(async () => {
-      const { id } = await api<{ id: number }>('problems', {
+      if (
+        !id ||
+        original.status !== 'DRAFT' ||
+        !(await confirmAction('Xóa vĩnh viễn đề nháp “' + p.title + '”?'))
+      )
+        return
+      await api('problems/' + id, undefined, 'DELETE')
+      await finish('Đã xóa đề nháp.')
+    })
+  }
+  function save(status: Problem['status'], duplicate = false) {
+    run(async () => {
+      if (!p.title.trim()) throw Error('Hãy nhập tên đề.')
+      if (!/^[a-z0-9-]{1,80}$/.test(p.slug)) throw Error('Mã đề cần từ 1 đến 80 ký tự gồm chữ thường không dấu, số hoặc dấu gạch ngang.')
+      if (status === 'PUBLIC' || status === 'PRIVATE') {
+        const issue = publicationIssues({ ...p, status, classIds })[0]
+        if (issue) {
+          const selector = issue.field === 'tests' ? issue.code === 'INVALID_WEIGHT' ? '#s2 input[type=number]' : '#add-test'
+            : issue.field === 'statement' ? '#s1 textarea'
+            : issue.field === 'classIds' ? '.problemClasses :is(input,a)' : '#s0 input'
+          const fields = 'testIndex' in issue
+            ? document.querySelectorAll('.test')[issue.testIndex]?.querySelectorAll('textarea')
+            : null
+          const target = fields?.[issue.code === 'MISSING_OUTPUT' ? 1 : 0] ?? document.querySelector<HTMLElement>(selector)
+          target?.focus()
+          target?.scrollIntoView({ block: 'center' })
+          throw Error(issue.message)
+        }
+      }
+      if (duplicate) {
+        if (!(await confirmAction('Tạo bản sao nháp của đề “' + p.title + '”?'))) return
+      } else if (
+        status !== p.status &&
+        !(await confirmAction((p.status === 'DRAFT' && status !== 'ARCHIVED' ? 'Xuất bản ' : 'Xác nhận chuyển đề sang ') + labels[status].toLowerCase() + '?'))
+      )
+        return
+      const saved = await api<{ id: number }>('problems', {
         ...p,
         status,
+        classIds: duplicate ? [] : classIds,
+        publishPublic: status === 'DRAFT' ? !duplicate && isPublic : undefined,
         ...(duplicate
           ? {
               id: 0,
-              slug: p.slug + '-' + Date.now(),
-              title: p.title + ' (bản sao)',
+              slug: p.slug.slice(0, 66) + '-' + Date.now(),
+              title: p.title.slice(0, 170) + ' (bản sao)',
             }
           : {}),
       })
-      await refresh()
-      set({ ...p, status, id })
-      nav('/teacher/problems/' + id + '/edit', { replace: true })
+      await finish(duplicate ? 'Đã tạo bản sao nháp.' : 'Đã lưu đề.', saved.id)
     })
   }
   return (
@@ -297,7 +117,12 @@ export function ProblemForm() {
         <Badge value={p.status} />
         {id && (
           <>
-            <button onClick={() => save('DRAFT', true)}>
+            {original.status === 'DRAFT' && (
+              <button disabled={busy} onClick={remove}>
+                <Trash2 /> Xóa nháp
+              </button>
+            )}
+            <button disabled={busy} onClick={() => save('DRAFT', true)}>
               <Copy />
               Nhân bản
             </button>
@@ -305,20 +130,59 @@ export function ProblemForm() {
           </>
         )}
       </Heading>
-      <div className="row stickyNav">
-        {['Thông tin', 'Nội dung', 'Test case', 'Mã mẫu'].map((x, i) => (
-          <a key={x} href={'#s' + i}>
-            {x}
-          </a>
-        ))}
-      </div>
-      <div className="stack">
+      <ProblemNav />
+      <div className="stack" onFocus={e=>{
+        const input=e.target
+        if(input.matches(':focus-visible')) {
+          const rect=input.getBoundingClientRect()
+          const top=document.querySelector('.footer')?.getBoundingClientRect().top ?? innerHeight
+          if(rect.bottom>top || rect.top<120) input.scrollIntoView({block:'center'})
+        }
+      }}>
         <section id="s0" className="panel stack">
           <h2>Thông tin chung</h2>
+          {p.status !== 'ARCHIVED' && (
+            <div className="row">
+              <button
+                role="switch"
+                aria-checked={isPublic}
+                className="problemVisibility"
+                onClick={() => publish(!isPublic)}
+              >
+                Công khai
+              </button>
+              <small>{isPublic ? 'Công khai khi xuất bản' : 'Riêng tư khi xuất bản'}</small>
+            </div>
+          )}
+          {p.status !== 'ARCHIVED' && (
+            <fieldset className="problemClasses">
+              <legend>Lớp luyện tập</legend>
+              <small className="muted">
+                {isPublic
+                  ? 'Chỉ thành viên đang hoạt động của các lớp đã chọn được luyện tập sau khi xuất bản.'
+                  : 'Đề riêng tư chỉ hiện với bạn trong ngân hàng. Quyền làm bài được giao tính riêng.'}
+              </small>
+              <div className="row">
+                {available.map((c) => (
+                  <label key={c.id}>
+                    <input
+                      type="checkbox"
+                      checked={classIds.includes(c.id)}
+                      onChange={(e) =>
+                        update({ classIds: e.target.checked ? [...classIds, c.id] : classIds.filter((id) => id !== c.id) })
+                      }
+                    />
+                    {c.code} · {c.name}
+                  </label>
+                ))}
+                {!available.length && <Link to="/teacher/classes">Chưa có lớp đang hoạt động. Quản lý lớp</Link>}
+              </div>
+            </fieldset>
+          )}
           <div className="pair">
             <label>
               Tên đề
-              <input
+              <input autoComplete="off"
                 value={p.title}
                 onChange={(e) => {
                   const title = e.target.value
@@ -341,7 +205,7 @@ export function ProblemForm() {
             </label>
             <label>
               Mã đề
-              <input
+              <input autoComplete="off"
                 value={p.slug}
                 onChange={(e) => {
                   slugify(false)
@@ -366,15 +230,15 @@ export function ProblemForm() {
             </label>
             <label>
               Chủ đề
-              <input value={p.tags} onChange={(e) => update({ tags: e.target.value })} />
+              <input autoComplete="off" value={p.tags} onChange={(e) => update({ tags: e.target.value })} />
             </label>
             <label>
               Thời gian (ms)
-              <input type="number" value={p.time} onChange={(e) => update({ time: +e.target.value })} />
+              <input autoComplete="off" type="number" value={p.time} onChange={(e) => update({ time: +e.target.value })} />
             </label>
             <label>
               Bộ nhớ (MB)
-              <input type="number" value={p.memory} onChange={(e) => update({ memory: +e.target.value })} />
+              <input autoComplete="off" type="number" value={p.memory} onChange={(e) => update({ memory: +e.target.value })} />
             </label>
           </div>
           <div className="pair">
@@ -421,9 +285,10 @@ export function ProblemForm() {
           </div>
         </section>
         <section id="s1" className="panel pair">
+          <StatementImport problem={p} apply={(statement) => update({ statement })} />
           <label>
             Nội dung Markdown
-            <textarea rows={14} value={p.statement} onChange={(e) => update({ statement: e.target.value })} />
+            <textarea autoComplete="off" rows={14} value={p.statement} onChange={(e) => update({ statement: e.target.value })} />
           </label>
           <div>
             <h3>Xem trước</h3>
@@ -432,7 +297,11 @@ export function ProblemForm() {
         </section>
         <section className="panel stack" id="s2">
           <h2>Test case · Tổng trọng số {sum}</h2>
-          <p>Chương trình đọc Input từ stdin và ghi Output ra stdout. Nếu dữ liệu là chuỗi rỗng, hãy xác nhận bên dưới ô tương ứng.</p>
+          <p>
+            Chương trình đọc Input từ stdin và ghi Output ra stdout. Nếu dữ liệu là chuỗi rỗng, hãy xác nhận
+            bên dưới ô tương ứng.
+          </p>
+          <CaseTransfer tests={p.tests} slug={p.slug} disabled={busy} apply={(tests) => update({ tests })} />
           {p.tests.map((t, i) => {
             const edit = (patch: Partial<typeof t>) =>
               update({
@@ -442,13 +311,19 @@ export function ProblemForm() {
               <div
                 key={i}
                 className="row test"
+                role="group"
+                aria-label={'Test ' + (i + 1)}
                 draggable
                 onDragStart={() => (drag.current = i)}
                 onDragOver={(e) => e.preventDefault()}
-                onDrop={() => update({ tests: reorder(p.tests, drag.current, i) })}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  if (!e.dataTransfer.files.length) update({ tests: reorder(p.tests, drag.current, i) })
+                }}
               >
-                <GripVertical />
-                {i + 1}
+                <strong>
+                  <GripVertical /> Test {i + 1}
+                </strong>
                 {(['input', 'expected'] as const).map((field) => {
                   const label = field === 'input' ? 'Input' : 'Output'
                   const empty = field === 'input' ? 'emptyInput' : 'emptyOutput'
@@ -456,9 +331,14 @@ export function ProblemForm() {
                     <div key={field} className="grow">
                       <label>
                         {label}
-                        <textarea
+                        <textarea autoComplete="off"
                           value={t[field]}
-                          onChange={(e) => edit({ [field]: e.target.value, [empty]: undefined })}
+                          onChange={(e) =>
+                            edit({
+                              [field]: e.target.value,
+                              [empty]: undefined,
+                            })
+                          }
                         />
                       </label>
                       {!t[field] && (
@@ -479,19 +359,19 @@ export function ProblemForm() {
                   value={Number(t.sample)}
                   onChange={(e) => edit({ sample: !!+e.target.value })}
                 >
-                  <option value="1">Công khai</option>
-                  <option value="0">Ẩn</option>
+                  <option value="1">Test mẫu</option>
+                  <option value="0">Test ẩn</option>
                 </select>
                 <label>
                   Trọng số
-                  <input
+                  <input autoComplete="off"
                     type="number"
                     min={0}
                     value={t.weight}
                     onChange={(e) => edit({ weight: +e.target.value })}
                   />
                 </label>
-                {scoreText(sum ? (t.weight * 100) / sum : 0)}%
+                <span>{scoreText(sum ? (t.weight * 100) / sum : 0)}%</span>
                 <button
                   aria-label="Đưa lên"
                   disabled={!i}
@@ -510,6 +390,8 @@ export function ProblemForm() {
           })}
           <div className="row">
             <button
+              id="add-test"
+              disabled={busy || p.tests.length >= 100}
               onClick={() =>
                 update({
                   tests: [
@@ -530,54 +412,39 @@ export function ProblemForm() {
             <button onClick={() => update({ tests: p.tests.map((t) => ({ ...t, weight: 1 })) })}>
               Đặt tất cả về 1
             </button>
-            <label className="button">
-              Nhập .in / .out
-              <input
-                type="file"
-                hidden
-                multiple
-                onChange={(e) => {
-                  const files = Array.from(e.target.files || [])
-                  run(async () => {
-                    const tests = await Promise.all(
-                      files
-                        .filter((f) => f.name.endsWith('.in'))
-                        .map(async (f) => {
-                          const out = files.find((x) => x.name === f.name.slice(0, -3) + '.out')
-                          if (!out) throw Error('Thiếu Output cho ' + f.name)
-                          return {
-                            input: await f.text(),
-                            expected: await out.text(),
-                            sample: false,
-                            weight: 1,
-                          }
-                        }),
-                    )
-                    if (tests.length * 2 !== files.length) throw Error('Kiểm tra lại từng cặp .in và .out')
-                    update({ tests: [...p.tests, ...tests] })
-                  })
-                }}
-              />
-            </label>
           </div>
         </section>
-        <section className="panel pair" id="s3">
-          {p.languages.map((l) => (
-            <label key={l}>
-              Mã mẫu {lang(l)} (để trống để sinh viên tự viết)
-              <textarea rows={8} value={p[l]} onChange={(e) => update({ [l]: e.target.value })} />
+        <section className="panel stack" id="s3">
+          {p.languages.length > 1 && (
+            <label>
+              Ngôn ngữ mã mẫu
+              <select value={language} onChange={(e) => selectTemplate(p.languages[e.target.selectedIndex])}>
+                {p.languages.map((l) => (
+                  <option key={l} value={l}>
+                    {lang(l)}
+                    {p[l].trim() && ' · đã nhập'}
+                  </option>
+                ))}
+              </select>
             </label>
-          ))}
+          )}
+          <label>
+            Mã mẫu {lang(language)} (để trống để sinh viên tự viết)
+            <textarea autoComplete="off" rows={8} value={p[language]} onChange={(e) => update({ [language]: e.target.value })} />
+          </label>
         </section>
       </div>
       <fieldset disabled={busy} className="row footer">
         {error}
-        {p.status === 'DRAFT' && <button onClick={() => save('DRAFT')}>Lưu nháp</button>}
         {id && p.status !== 'ARCHIVED' && <button onClick={() => save('ARCHIVED')}>Lưu trữ</button>}
-        {p.status !== 'ARCHIVED' && <button onClick={() => save('PUBLIC')}>Công khai</button>}
-        <Button onClick={() => save('PRIVATE')}>
-          {p.status === 'ARCHIVED' ? 'Khôi phục' : 'Xuất bản riêng tư'}
-        </Button>
+        {p.status === 'DRAFT' && <button onClick={() => save('DRAFT')}>Lưu nháp</button>}
+        {p.status === 'ARCHIVED' ? (
+          <Button onClick={() => save('PRIVATE')}>Khôi phục</Button>
+        ) : (
+          <Button onClick={() => save(isPublic ? 'PUBLIC' : 'PRIVATE')}>
+            {p.status === 'DRAFT' ? isPublic ? 'Xuất bản công khai' : 'Xuất bản riêng tư' : 'Lưu thay đổi'}
+          </Button>
+        )}
       </fieldset>
     </>
   )

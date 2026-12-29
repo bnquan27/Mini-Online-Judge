@@ -3,7 +3,7 @@ let state: Awaited<ReturnType<BrowserContext['storageState']>>
 test.beforeAll(async ({ browser, baseURL }) => {
   const page = await browser.newPage({ baseURL })
   await page.goto('/login')
-  await page.getByLabel('Email').fill('student@demo.vn')
+  await page.getByLabel('Email').fill('huytg@email.com')
   await page.locator('[name=password]').fill(process.env.DEMO_PASSWORD || 'MiniJudge@123')
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
   await expect(page).toHaveURL(/\/dashboard$/)
@@ -30,11 +30,11 @@ test('EDITOR-01 · Chuyển giữa C++ và Python giữ bản nháp sau khi tả
 })
 test('EDITOR-02 · Chỉ thay bản nháp sau khi xác nhận', async ({ page }) => {
   await draft(page)
-  page.once('dialog', (d) => d.dismiss())
   await page.getByTitle('Khôi phục mã mẫu').click()
+  await page.keyboard.press('Escape')
   await expect(page.locator('.view-lines')).toContainText('print(123)')
-  page.once('dialog', (d) => d.accept())
   await page.getByTitle('Khôi phục mã mẫu').click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Xác nhận' }).click()
   await page.reload()
   await expect(page.locator('.view-lines')).toBeVisible()
   await expect(page.locator('.view-lines')).not.toContainText('print(123)')

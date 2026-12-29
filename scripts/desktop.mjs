@@ -7,6 +7,7 @@ rmSync(runtime, { recursive: true, force: true })
 mkdirSync(runtime)
 for (const name of [
   'src',
+  'public',
   'drizzle',
   'index.html',
   'vite.config.ts',
@@ -22,7 +23,7 @@ const hash = createHash('sha256')
 for (const entry of readdirSync(runtime, { recursive: true, withFileTypes: true })) {
   if (entry.isFile()) hash.update(entry.name).update(readFileSync(entry.parentPath + '/' + entry.name))
 }
-const image = 'mini-judge-desktop:' + hash.digest('hex').slice(0, 16)
+const image = 'mjfilmwin-runtime:' + hash.digest('hex').slice(0, 16)
 writeFileSync(
   runtime + 'compose.override.yaml',
   `services:
@@ -34,7 +35,14 @@ writeFileSync(
     restart: on-failure
     image: ${image}
     environment:
-      JUDGE_NAMESPACE: "desktop-"
+      JUDGE_NAMESPACE: "mjfilmwin-"
+networks:
+  default:
+    ipam:
+      config: [{subnet: 10.247.74.64/28}]
+  suggestions:
+    ipam:
+      config: [{subnet: 10.247.74.80/28}]
 `,
 )
 writeFileSync(runtime + 'image.txt', image)
